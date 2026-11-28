@@ -68,6 +68,29 @@ tbody tr:hover { background: #1a2a3a; }
 .conf.Medium { color: var(--accent2); border-color: var(--accent2); }
 .conf.Low { color: var(--muted); }
 .hint { color: var(--muted); font-size: 13px; }
+.catbars {
+  max-width: 1120px; margin: 12px auto 0; padding: 14px 20px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.catbars h2 { margin: 0 0 10px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.catbar { display: flex; align-items: center; gap: 12px; margin-bottom: 7px; cursor: pointer; }
+.catbar .cb-name { width: 210px; color: var(--ink); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.catbar .cb-track { flex: 1; background: var(--panel2); border-radius: 6px; height: 16px; overflow: hidden; }
+.catbar .cb-fill { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); border-radius: 6px; }
+.catbar .cb-val { width: 86px; text-align: right; color: var(--accent); font-weight: 600; font-size: 13.5px; }
+.catbar:hover .cb-name { color: var(--accent); }
+th.sortable { cursor: pointer; }
+th.sortable:hover { color: var(--ink); }
+th .arrow { color: var(--accent); font-size: 11px; }
+tbody tr td:first-child { border-left: 4px solid transparent; }
+tbody tr.rank1 td:first-child { border-left-color: #ffd75e; }
+tbody tr.rank2 td:first-child { border-left-color: #cfd8e3; }
+tbody tr.rank3 td:first-child { border-left-color: #e0a173; }
+.bandbar { margin: 4px 0 14px; }
+.bandbar .bb-track { position: relative; height: 12px; background: var(--panel2); border-radius: 6px; border: 1px solid var(--line); }
+.bandbar .bb-marker { position: absolute; top: -4px; width: 4px; height: 18px; background: var(--accent); border-radius: 2px; }
+.bandbar .bb-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 12.5px; margin-top: 5px; }
+.bandbar .bb-labels b { color: var(--accent); }
 #back {
   background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
   border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer; margin-bottom: 14px;

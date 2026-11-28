@@ -11,8 +11,10 @@
 //   peers      = the protocols in the same category whose token already trades
 //                (mcap_usd recorded), each contributing its market-cap / TVL ratio
 //   multiple   = the category's median ratio, shrunk toward the global median by the peer
-//                count: (n x category median + 4 x global median) / (n + 4), with ratios
-//                winsorised to [0.02, 4] so one outlier cannot carry a category
+//                count: (n x category median + 6 x global median) / (n + 6), with ratios
+//                winsorised to [0.02, 4] so one outlier cannot carry a category, and one
+//                traded peer cannot carry a rank either: at n = 1 the global median still
+//                holds six sevenths of the weight
 //   momentum   = 1 + clamp(change_7d, -30, +30) / 200      (0.85 to 1.15; unreported: 1)
 //   maturity   = 1 + min(months listed, 36) / 144          (1.00 to 1.25; unlisted: 1)
 //   implied    = round(TVL x multiple x momentum x maturity), at least $1
@@ -176,7 +178,7 @@ export function peerStatsFor(category: string | null, table: { byCategory: Map<s
     return { peers: 0, multiple: globalMedian, q1: globalQ1, q3: globalQ3 };
   }
   const n = ratios.length;
-  const shrunk = (n * median(ratios) + 4 * globalMedian) / (n + 4);
+  const shrunk = (n * median(ratios) + 6 * globalMedian) / (n + 6);
   // A band needs a spread: with fewer than four peers the category's own quartiles are one
   // or two points repeated, so the band falls back to the global quartiles instead.
   const band = n >= 4 ? { q1: quartile(ratios, 1), q3: quartile(ratios, 3) } : { q1: globalQ1, q3: globalQ3 };
@@ -205,17 +207,39 @@ export function chainPhrase(chains: string[]): string {
   return chains.slice(0, 3).join(', ');
 }
 
+/** 'May 2025' from a 'YYYY-MM-DD' day, for the farm plan's history note. */
+export function monthYear(day: string | null): string | null {
+  if (day === null) return null;
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const m = Number(day.slice(5, 7));
+  if (!(m >= 1 && m <= 12)) return null;
+  return `${months[m - 1]} ${day.slice(0, 4)}`;
+}
+
+/** The running-fee ceiling a plan sets itself, scaled to the protocol's size. */
+export function feeCap(tvlUsd: number): string {
+  if (tvlUsd >= 500_000_000) return '$150';
+  if (tvlUsd >= 100_000_000) return '$100';
+  if (tvlUsd >= 20_000_000) return '$60';
+  return '$40';
+}
+
 /**
- * The farm plan for one protocol: five concrete steps with amounts, costs and time, from the
+ * The farm plan for one protocol: six concrete steps with amounts, costs and time, from the
  * category's archetype. Every step names what to do, what it costs and how long it takes;
- * the protocol's own name, chains and size are filled in, nothing else is invented.
+ * the protocol's own name, chains, size and tracked-since date are filled in, nothing else
+ * is invented. The last step is the review rule: when to stop adding, and what to do the
+ * week a launch is actually announced.
  */
 export function farmSteps(p: SnapshotProtocol): string[] {
   const stake = stakeTier(p.tvl_usd);
   const chains = chainPhrase(p.chains);
-  const open = `Open the official ${p.name} app from its verified listing and connect a fresh wallet on ${chains}; never sign from a search-result link (about 10 minutes, no cost but network fees).`;
+  const since = monthYear(p.listed_at);
+  const history = since === null ? '' : ` DefiLlama has tracked it since ${since}; judge it by that history, not by social posts.`;
+  const open = `Open the official ${p.name} app from its verified listing and connect a fresh wallet on ${chains}; never sign from a search-result link (about 10 minutes, no cost but network fees).${history}`;
   const record = `Keep a dated log of every deposit, fee and point balance in ${p.name}; launch allocations reward wallets with a long, steady record, and the log is your proof (5 minutes a week).`;
   const spread = `Spread activity over at least 8 separate weeks rather than one burst: return weekly, repeat the core action and let balances sit between visits, which reads as a real user, not a one-day farm (about 30 minutes a week).`;
+  const review = `Review monthly against two signals: if ${p.name}'s TVL halves from here, stop adding and only hold; if a token and a claim process are officially announced, follow only the official claim page within the first week. Keep total running fees under ${feeCap(p.tvl_usd)}; past that with no points or allocation in sight, hold what you have and add nothing more.`;
   switch (p.category) {
     case 'Lending':
       return [
@@ -224,6 +248,7 @@ export function farmSteps(p: SnapshotProtocol): string[] {
         `Borrow a small amount against the collateral, about 20-30% of its value, and repay it after a few days; one full borrow-repay cycle shows real use and costs only the interest for those days.`,
         spread,
         record,
+        review,
       ];
     case 'Dexs':
     case 'Derivatives':
@@ -233,6 +258,7 @@ export function farmSteps(p: SnapshotProtocol): string[] {
         `Add a small liquidity position if ${p.name} offers pools, or keep a resting order open if it is an order book; liquidity held for weeks is the behaviour launches reward most (about 20 minutes to set up).`,
         spread,
         record,
+        review,
       ];
     case 'RWA':
     case 'Insurance':
@@ -242,6 +268,7 @@ export function farmSteps(p: SnapshotProtocol): string[] {
         `Allocate ${stake} into ${p.name}'s flagship vault or policy and hold it; real-world-asset launches count capital that stayed, so avoid round trips in and out (one transaction, network fees only).`,
         spread,
         record,
+        review,
       ];
     case 'Chain':
     case 'Payments':
@@ -251,6 +278,7 @@ export function farmSteps(p: SnapshotProtocol): string[] {
         `Use two or three native apps on ${p.name} each week - a swap, a payment, a name or profile action - so the wallet shows breadth, not one repeated transaction (about 20 minutes a week, small fees).`,
         spread,
         record,
+        review,
       ];
     default:
       return [
@@ -259,6 +287,7 @@ export function farmSteps(p: SnapshotProtocol): string[] {
         `Use the product the way it is meant to be used once a week - rebalance, claim and restake rewards, or add a small top-up - so the wallet's history shows the full loop, not a parked deposit (about 15 minutes a week).`,
         spread,
         record,
+        review,
       ];
   }
 }
@@ -343,6 +372,8 @@ export function dataScript(rows: BoardRow[], snapshot: Snapshot): string {
     floor_usd: snapshot.floor_usd,
     protocol_count: snapshot.protocols.length,
     watchlist_count: snapshot.watchlist.length,
+    tokenised_count: snapshot.protocols.filter((p) => !recordsNoToken(p)).length,
+    pre_token_count: snapshot.protocols.filter((p) => recordsNoToken(p)).length,
     rows,
   };
   return `window.RADAR = ${JSON.stringify(payload)};\n`;

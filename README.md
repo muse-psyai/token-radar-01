@@ -22,7 +22,7 @@ special-cased.
   watchlist protocols plus the early ones below the $50M floor (201 rows on this snapshot).
 - **Multiple.** Each category's traded protocols contribute a market-cap / TVL ratio. The
   board uses the category median, shrunk toward the global median by the peer count —
-  `(n × category median + 4 × global median) / (n + 4)` — with ratios winsorised to
+  `(n × category median + 6 × global median) / (n + 6)` — with ratios winsorised to
   [0.02, 4] so one outlier cannot carry a category.
 - **Adjustments.** The multiple is applied to TVL, then adjusted by seven-day momentum
   (clamped to ±30%, worth at most ±15%) and by the tokenless track record (up to +25% at

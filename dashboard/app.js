@@ -4,7 +4,7 @@
 
 const R = window.RADAR;
 const rows = R.rows;
-const state = { q: '', cat: 'all', minTvl: 0, wlOnly: false, sort: 'rank' };
+const state = { q: '', cat: 'all', conf: 'all', minTvl: 0, wlOnly: false, sort: 'rank', dir: 1 };
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,6 +31,7 @@ function esc(s) {
 function visible() {
   let out = rows.filter((r) =>
     (state.cat === 'all' || r.category === state.cat) &&
+    (state.conf === 'all' || r.confidence === state.conf) &&
     r.tvl_usd >= state.minTvl &&
     (!state.wlOnly || r.watchlist) &&
     (state.q === '' || r.name.toLowerCase().includes(state.q)),
@@ -42,14 +43,53 @@ function visible() {
     multiple: (a, b) => b.multiple - a.multiple,
     name: (a, b) => a.name.localeCompare(b.name),
   }[state.sort];
-  return out.sort(by);
+  const sorted = out.sort(by);
+  return state.dir === 1 ? sorted : sorted.reverse();
+}
+
+/** Mark the header of the active sort column with a direction arrow. */
+function markHeaders() {
+  for (const th of document.querySelectorAll('th.sortable')) {
+    const arrow = th.querySelector('.arrow');
+    if (arrow) arrow.remove();
+    if (th.dataset.sort === state.sort) {
+      const s = document.createElement('span');
+      s.className = 'arrow';
+      s.textContent = state.dir === 1 ? ' ▾' : ' ▴';
+      th.appendChild(s);
+    }
+  }
+}
+
+/** The category bars: combined implied value per category, widest first; click one to filter the board. */
+function renderCatBars() {
+  const totals = new Map();
+  for (const r of rows) {
+    const c = r.category ?? 'Uncategorised';
+    totals.set(c, (totals.get(c) || 0) + r.implied_value_usd);
+  }
+  const top = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const max = top.length ? top[0][1] : 1;
+  $('catbars').innerHTML = '<h2>Implied value by category</h2>' + top.map(([cat, v]) => `
+    <div class="catbar" data-cat="${esc(cat)}">
+      <span class="cb-name">${esc(cat)}</span>
+      <span class="cb-track"><span class="cb-fill" style="display:block;width:${Math.max(3, (v / max) * 100)}%"></span></span>
+      <span class="cb-val">${money(v)}</span>
+    </div>`).join('');
+  for (const b of document.querySelectorAll('.catbar')) {
+    b.addEventListener('click', () => {
+      state.cat = b.dataset.cat === 'Uncategorised' ? 'all' : b.dataset.cat;
+      $('cat').value = state.cat;
+      renderBoard();
+    });
+  }
 }
 
 function renderBoard() {
   const list = visible();
   $('count').textContent = `${list.length} of ${rows.length} protocols`;
   $('rows').innerHTML = list.map((r) => `
-    <tr data-slug="${esc(r.slug)}">
+    <tr data-slug="${esc(r.slug)}"${r.rank <= 3 ? ` class="rank${r.rank}"` : ''}>
       <td class="num">${r.rank}</td>
       <td class="name">${esc(r.name)}${r.watchlist ? '<span class="wl">WATCHLIST</span>' : ''}</td>
       <td>${esc(r.category ?? 'Uncategorised')}</td>
@@ -62,6 +102,15 @@ function renderBoard() {
   for (const tr of document.querySelectorAll('#rows tr')) {
     tr.addEventListener('click', () => showDetail(tr.dataset.slug));
   }
+  markHeaders();
+}
+
+/** Where the implied value sits inside its peer band, as a percentage along the bar. */
+function bandPos(r) {
+  const span = r.band_high_usd - r.band_low_usd;
+  if (!(span > 0)) return 50;
+  const p = ((r.implied_value_usd - r.band_low_usd) / span) * 100;
+  return Math.max(0, Math.min(100, p)).toFixed(1);
 }
 
 /** The detail view: facts, the model's working for this row, and its farm plan. */
@@ -80,6 +129,10 @@ function showDetail(slug) {
         <div class="fact"><b>${r.change_7d === null ? '-' : `${r.change_7d >= 0 ? '+' : ''}${r.change_7d.toFixed(1)}%`}</b><span>7d TVL change</span></div>
         <div class="fact"><b>${r.multiple.toFixed(2)}x</b><span>Category multiple</span></div>
         <div class="fact"><b>${months}</b><span>Tokenless track record</span></div>
+      </div>
+      <div class="bandbar">
+        <div class="bb-track"><span class="bb-marker" style="left:${bandPos(r)}%"></span></div>
+        <div class="bb-labels"><span>Peer band low ${money(r.band_low_usd)}</span><b>Implied ${money(r.implied_value_usd)}</b><span>Peer band high ${money(r.band_high_usd)}</span></div>
       </div>
       <h3>How this value is derived</h3>
       <p>The ${esc(r.category ?? 'uncategorised')} category has ${r.peers} traded peer${r.peers === 1 ? '' : 's'} in the snapshot.
@@ -108,16 +161,26 @@ function init() {
     <div class="stat"><b>${rows.length}</b><span>pre-token protocols ranked</span></div>
     <div class="stat"><b>${wl}</b><span>watchlist protocols (TVL &ge; ${money(R.floor_usd)})</span></div>
     <div class="stat"><b>${money(total)}</b><span>combined implied value</span></div>
-    <div class="stat"><b>${money(rows[0].implied_value_usd)}</b><span>top of the board: ${esc(rows[0].name)}</span></div>`;
+    <div class="stat"><b>${money(rows[0].implied_value_usd)}</b><span>top of the board: ${esc(rows[0].name)}</span></div>
+    <div class="stat"><b>${R.tokenised_count}</b><span>protocols already trade a token - the market prices those, not the radar</span></div>`;
   const cats = [...new Set(rows.map((r) => r.category ?? 'Uncategorised'))].sort();
   $('cat').innerHTML = '<option value="all">All categories</option>' +
     cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   $('q').addEventListener('input', (e) => { state.q = e.target.value.trim().toLowerCase(); renderBoard(); });
   $('cat').addEventListener('change', (e) => { state.cat = e.target.value; renderBoard(); });
+  $('conf').addEventListener('change', (e) => { state.conf = e.target.value; renderBoard(); });
   $('min-tvl').addEventListener('change', (e) => { state.minTvl = Number(e.target.value); renderBoard(); });
-  $('sort').addEventListener('change', (e) => { state.sort = e.target.value; renderBoard(); });
+  $('sort').addEventListener('change', (e) => { state.sort = e.target.value; state.dir = 1; renderBoard(); });
   $('wl-only').addEventListener('change', (e) => { state.wlOnly = e.target.checked; renderBoard(); });
+  for (const th of document.querySelectorAll('th.sortable')) {
+    th.addEventListener('click', () => {
+      if (state.sort === th.dataset.sort) state.dir *= -1;
+      else { state.sort = th.dataset.sort; state.dir = 1; $('sort').value = state.sort; }
+      renderBoard();
+    });
+  }
   $('back').addEventListener('click', showBoard);
+  renderCatBars();
   renderBoard();
 }
 
