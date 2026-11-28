@@ -1,12 +1,9 @@
-// Token Launch Radar: the page computes its own board. It parses the shipped
-// inputs (b-inputs.js and e-inputs-rest.js) and runs the shared model
-// (a-model.js, farm plans from z-farms.js) - the same files the entry's
-// program runs - and window.RADAR_BOARD exposes the rows it computed, for
-// checking against the program's board.json. No network.
+// The page recomputes the board from the shipped inputs, using the same model and plans as main.ts.
 
 const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT),
   info = RadarModel.analyse(inputs),
   rows = RadarModel.buildBoard(inputs),
+  priorities = new Map(watchlistOrder(rows).map((r, i) => [r.slug, i + 1])),
   live = RadarInputs.liveRows(inputs),
   state = { q: '', cat: 'all', conf: 'all', minTvl: 0, wlOnly: false, sort: 'rank', dir: 1, lq: '' },
   $ = (n) => document.querySelector(`[data-el="${n}"]`);
@@ -32,6 +29,7 @@ function visible() {
     (!state.wlOnly || r.watchlist) &&
     (state.q === '' || r.name.toLowerCase().includes(state.q)),
   );
+  if (state.wlOnly) return out.sort((a, b) => priorities.get(a.slug) - priorities.get(b.slug));
   const by = { rank: (a, b) => a.rank - b.rank, tvl: (a, b) => b.tvl_usd - a.tvl_usd, change: (a, b) => (b.change_7d ?? -Infinity) - (a.change_7d ?? -Infinity), multiple: (a, b) => b.multiple - a.multiple, name: (a, b) => a.name.localeCompare(b.name) }[state.sort];
   const sorted = out.sort(by);
   return state.dir === 1 ? sorted : sorted.reverse();
@@ -41,15 +39,14 @@ function renderBoard() {
   const list = visible();
   $('count').textContent = `${list.length} of ${rows.length} protocols`;
   const wlLabel = $('wl-label');
-  if (state.wlOnly) {
-    wlLabel.hidden = false;
-    wlLabel.textContent = `Snapshot watchlist · ${list.length} of ${rows.length} ranked protocols - original ranks kept`;
-  } else {
-    wlLabel.hidden = true;
-  }
+  wlLabel.hidden = !state.wlOnly;
+  wlLabel.textContent = `Snapshot watchlist · ${list.length} of ${priorities.size} plans · ordered by held-out low ÷ TVL`;
+  $('priority-head').hidden = !state.wlOnly;
+  $('sort-label').hidden = state.wlOnly;
+  $('board').classList.toggle('priority-view', state.wlOnly);
   $('rows').innerHTML = list.map((r) => `
 <tr data-slug="${esc(r.slug)}"${r.rank <= 3 ? ` class="rank${r.rank}"` : ''}>
-<td class="num">${r.rank}</td>
+<td class="num">${r.rank}</td>${state.wlOnly ? `<td class="num priority">${priorities.get(r.slug)}</td>` : ''}
 <td class="name">${esc(r.name)}${r.watchlist ? '<span class="wl">WATCHLIST</span>' : ''}</td>
 <td>${esc(r.category ?? 'Uncategorised')}</td>
 <td class="num">${money(r.tvl_usd)}</td>
@@ -64,7 +61,7 @@ function renderBoard() {
   for (const th of document.querySelectorAll('th.sortable')) {
     const arrow = th.querySelector('.arrow');
     if (arrow) arrow.remove();
-    if (th.dataset.sort === state.sort) {
+    if (!state.wlOnly && th.dataset.sort === state.sort) {
       const s = document.createElement('span');
       s.className = 'arrow';
       s.textContent = state.dir === 1 ? ' ▾' : ' ▴';
@@ -140,6 +137,7 @@ function workedHtml(r) {
 <p class="work-line">Curve: ${money(info.anchor100)} x (TVL ${money(r.tvl_usd)} / $100M)^${fit.slope.toFixed(3)} = ${money(Math.round(curve))}.</p>
 <p class="work-line">Value: curve ${money(Math.round(curve))} x momentum ${mom.toFixed(3)} x maturity ${mat.toFixed(3)} = ${money(r.implied_value_usd)}.</p>
 <p class="work-line">Tested whole - curve, momentum and maturity together, each peer predicted from a fit made without it - this formula's leave-one-out median error is ${info.looFullCurve.toFixed(2)}x, against ${info.looFullInc.toFixed(2)}x for the category-multiple model it replaced; on the ${info.splitTest} peers listed on or after ${esc(info.splitDate)} it is ${info.tsFullCurve.toFixed(2)}x against ${info.tsFullInc.toFixed(2)}x.</p>
+<p class="work-line">Train-only band ${info.calibQ1.toFixed(2)}x–${info.calibQ3.toFixed(2)}x covers ${info.calibCover}/${info.splitTest} later peers.</p>
 <p>${contextLine}</p>
 <p>Nearest peers by size: ${near}. The range above applies the central half of the full formula's leave-one-out ratios: half of the peers' actual caps ran from ${info.bandQ1.toFixed(2)}x to ${info.bandQ3.toFixed(2)}x of their predictions. Peer density is ${r.confidence} - ${r.peers} traded peers sit within x1.5 of this TVL. The grade counts local evidence for the curve, not accuracy: on this snapshot the densest group is not the most accurate one.</p>
 <p class="work-note">Refitting the curve without each peer in turn puts this value between ${money(Math.round(del.min))} and ${money(Math.round(del.max))} - no single peer carries it, and that spread is far narrower than the held-out range above: a rank can be sturdier than the dollar figure on it.</p>`;
@@ -184,12 +182,12 @@ function init() {
   const wl = rows.filter((r) => r.watchlist).length;
   const total = rows.reduce((s, r) => s + r.implied_value_usd, 0);
   const peerCount = live.filter((p) => p.peer).length;
+  $('summary-counts').textContent = `${rows.length} ranked · ${wl} watchlist plans · ${peerCount} launched peers, separate directory`;
+  $('summary-validation').textContent = `held-out error ${info.looFullCurve.toFixed(2)}x vs ${info.looFullInc.toFixed(2)}x baseline`;
   $('model-strip').innerHTML = `
-<div class="stat"><b>${rows.length}</b><span>pre-token protocols ranked</span></div>
-<div class="stat"><b>${wl}/${inputs.watchlist.length}</b><span>snapshot watchlist members ranked</span></div>
 <div class="stat"><b>${money(total)}</b><span>combined implied value</span></div>
 <div class="stat"><b>${money(rows[0].implied_value_usd)}</b><span>top of the board: ${esc(rows[0].name)}</span></div>
-<button class="stat statbtn" data-el="stat-live" type="button"><b>${live.length}</b><span>protocols with a token recorded - the size curve is fitted to ${peerCount} of them - open the list</span></button>`;
+<button class="stat statbtn" data-el="stat-live" type="button"><b>${live.length}</b><span>token-recorded protocols · Open directory</span></button>`;
   $('stat-live').addEventListener('click', () => show('live-view'));
   const aboveFloor = rows.filter((r) => !r.watchlist && r.tvl_usd >= inputs.floor_usd).length;
   const belowFloor = rows.length - wl - aboveFloor;
@@ -212,6 +210,7 @@ function init() {
   $('lq').addEventListener('input', (e) => { state.lq = e.target.value.trim().toLowerCase(); renderLive(); });
   for (const th of document.querySelectorAll('th.sortable')) {
     th.addEventListener('click', () => {
+      if (state.wlOnly) return;
       if (state.sort === th.dataset.sort) state.dir *= -1;
       else { state.sort = th.dataset.sort; state.dir = 1; $('sort').value = state.sort; }
       renderBoard();

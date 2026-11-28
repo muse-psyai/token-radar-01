@@ -52,27 +52,26 @@ special-cased.
 ## The dashboard
 
 `dashboard/` is a static page (no framework, no network): a sortable, filterable board
-(search, category, peer density, minimum TVL, watchlist-only — the filtered view keeps the
-original ranks and labels itself "Snapshot watchlist · 40 of 201"), a detail view per
-protocol with the model's working for that row — the curve arithmetic at its TVL, the
-traded peers of its category named as context, the nearest peers by size, and the
-held-out range — its farm plan, and a second view listing the 416 token-recorded
-protocols, the 128 the curve is fitted to marked as peers.
+(search, category, peer density, minimum TVL and watchlist-only). The watchlist view
+orders plans by held-out low divided by TVL and shows plan priority alongside board
+rank. Each detail view shows the model arithmetic, comparable peers, held-out and
+deletion ranges, train-only calibration, and the farm plan. The separate directory
+lists the 416 token-recorded protocols, with the 128 used to fit the curve marked as peers.
 
 Every farm plan has the same six steps: verify the route in (three confirmations —
 the product live, the asset it takes, the withdrawal terms — and the plan stops
 there, with $0 committed, if any cannot be confirmed in about 10 minutes), the
-category's deposit action with the stake named as committed capital rather than a
-cost, the usage loop, a plan block (capital, the cap on non-recoverable costs, the
-horizon, the exit trigger), the dated log of the farm's own costs and exposure to
-keep, and the exit and skip rules. No step promises that an action counts toward a
-launch: no reward terms are published for these protocols, so the plans describe
-the genuine use only. The wording is generated per category archetype — a payments network is
-told to route payments, never to bridge — with the protocol's name, chains, size tier
-and tracked-since date filled in from the snapshot.
+category's first action on the protocol's first snapshot chain, the follow-up,
+a plan block (capital, cap on non-recoverable costs, horizon and exit trigger),
+a log of costs and exposure, and exit rules. The record step states that no
+reward terms are published. The top, middle and bottom watchlist priority
+terciles use $2,500, $1,000 and $250 in test capital, halved for Sparse peer
+density. These tiers are an allocation heuristic. A negative seven-day TVL
+change requires another weekly TVL check before increasing the position.
 
 The model itself lives in `dashboard/a-model.js` with the validation checks in
-`dashboard/c-validate.js`, the farm plans in `dashboard/z-farms.js` and the input
+`dashboard/c-validate.js`, the farm plans in `dashboard/d-farms.js` and
+`dashboard/z-farm-actions.js`, and the input
 parsing in `dashboard/y-parse.js` — the same files this program (Node) and the page
 both load. `main.ts` projects the snapshot into two compact input texts (generated at
 run time): `dashboard/b-inputs.js` — dictionaries, the watchlist, every ranked record

@@ -13,11 +13,12 @@
 //
 // The run is deterministic: the same snapshot bytes give the same output bytes.
 
+import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, parseSnapshot, recordsNoToken, type Snapshot } from './lib/model.ts';
+import { boardIssue, parseSnapshot, recordsNoToken, type BoardRow, type Snapshot } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -28,7 +29,7 @@ require('./dashboard/c-validate.js'); // attaches RadarModel.analyse (the valida
 const RadarInputs = require('./dashboard/y-parse.js');
 // Farm plans live in their own file; the shared model refuses to build a board
 // without them, so attach before anything is scored.
-RadarModel.farmSteps = require('./dashboard/z-farms.js').farmSteps;
+RadarModel.addFarmPlans = require('./dashboard/d-farms.js').addFarmPlans;
 
 /** The scorer's caps, mirrored so a bad board fails here first with a plain message. */
 const TEXT_MAX_BYTES = 65_536;
@@ -81,6 +82,8 @@ const chainIndex = (c: string): number => {
   return chains.length - 1;
 };
 const blank = (v: number | string | null): string => (v === null ? '' : String(v));
+const numberCode = (v: number | null): string =>
+  v === null ? '' : Number.isSafeInteger(v) ? v.toString(36) : `=${v}`;
 type PreFull = [string, string, number, number, number | null, string | null, number[]];
 type LiveFull = [string, string | null, number, number, number | null, string | null, number | null];
 // A live record's listing day ships as base36 days since 2020-01-01: the model's
@@ -109,13 +112,17 @@ for (const p of snapshot.protocols) {
 const isPeer = (r: LiveFull): boolean => r[4] !== null && r[4] > 0 && r[3] > 0;
 liveFull.sort((a, b) => Number(isPeer(b)) - Number(isPeer(a)) || b[3] - a[3]);
 const dictLines = [`C${cats.join('|')}`, `H${chains.join('|')}`, `W${snapshot.watchlist.join('|')}`];
-const preLine = (r: PreFull): string => `P${r[0]}|${r[1]}|${r[2]}|${r[3]}|${blank(r[4])}|${blank(r[5])}|${r[6].join(',')}`;
-const liveLine = (r: LiveFull): string => `L${r[0]}|${blank(r[1])}|${r[2]}|${r[3]}|${blank(r[4])}|${blank(r[5])}|${blank(r[6])}`;
+const preLine = (r: PreFull): string => {
+  const slug = RadarInputs.slugFromName(r[1]) === r[0] ? '' : r[0];
+  return `P${slug}|${r[1]}|${r[2]}|${numberCode(r[3])}|${numberCode(r[4])}|${blank(r[5])}|${r[6].join(',')}`;
+};
+const liveLine = (r: LiveFull): string =>
+  `L${r[0]}|${blank(r[1])}|${r[2]}|${numberCode(r[3])}|${numberCode(r[4])}|${blank(r[5])}|${numberCode(r[6])}`;
+const header = (screened: number): string => `A${snapshot.as_of}|${snapshot.floor_usd}|${screened}|36`;
 // First pass with every pre-token record whole, so the shared rule itself - not a
 // second copy of it here - decides which records the board needs in full, and names
 // the rule that screens each other record out.
-const probeHead = `A${snapshot.as_of}|${snapshot.floor_usd}|0`;
-const probe = RadarInputs.parseInputs([probeHead, ...dictLines, ...preFull.map(preLine), ...liveFull.map(liveLine)].join('\n'), '');
+const probe = RadarInputs.parseInputs([header(0), ...dictLines, ...preFull.map(preLine), ...liveFull.map(liveLine)].join('\n'), '');
 const eligible: PreFull[] = [];
 const excludedByReason = new Map<string, string[]>();
 preFull.forEach((rec, i) => {
@@ -129,7 +136,7 @@ preFull.forEach((rec, i) => {
     excludedByReason.set(reason, group);
   }
 });
-const headLine = `A${snapshot.as_of}|${snapshot.floor_usd}|${preFull.length - eligible.length}`;
+const headLine = header(preFull.length - eligible.length);
 const coreText = [headLine, ...dictLines, ...eligible.map(preLine), ...liveFull.filter(isPeer).map(liveLine)].join('\n');
 const restText = [
   ...liveFull.filter((r) => !isPeer(r)).map(liveLine),
@@ -137,12 +144,27 @@ const restText = [
 ].join('\n');
 const inputs = RadarInputs.parseInputs(coreText, restText);
 
-const board = RadarModel.buildBoard(inputs);
+const board: BoardRow[] = RadarModel.buildBoard(inputs);
 const issue = boardIssue(board, snapshot);
 if (issue !== null) {
   process.stderr.write(`token radar: the model wrote a board the gate refuses: ${issue}\n`);
   process.exit(1);
 }
+const info = RadarModel.analyse(inputs);
+const watchlistRows = board.filter((row) => row.watchlist && row.farm_steps.length === 6).length;
+assert.equal(board.length, eligible.length, 'ranked coverage');
+assert.equal(watchlistRows, snapshot.watchlist.length, 'watchlist plan coverage');
+assert.equal(info.pts.length, liveFull.filter(isPeer).length, 'launched-peer count');
+const top = board[0]!;
+const millions = (value: number): string => `$${(value / 1e6).toFixed(1)}M`;
+const results = [
+  `// On this snapshot: ${board.length}/${eligible.length} ranked; ${watchlistRows}/${snapshot.watchlist.length} watchlist plans; ${info.pts.length} peers off-board.`,
+  `// #${top.rank} ${top.name} ${millions(top.implied_value_usd)} (held-out range ${millions(top.band_low_usd)}-${millions(top.band_high_usd)});`,
+  `// held-out error ${info.looFullCurve.toFixed(2)}x vs ${info.looFullInc.toFixed(2)}x baseline; train-only range covers ${info.calibCover}/${info.splitTest} later peers.`,
+].join('\n');
+const modelSource = readFileSync(join(here, 'dashboard', 'a-model.js'), 'utf8');
+const resultsBlock = /^\/\/ On this snapshot:.*\n\/\/ .*\n\/\/ .*(?=\nconst RadarModel)/m;
+assert.equal(modelSource.match(resultsBlock)?.[0], results, 'a-model.js snapshot results');
 
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
@@ -163,13 +185,14 @@ function copyFiles(from: string, to: string): string[] {
 }
 
 copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
+writeFileSync(join(out, 'dashboard', 'a-model.js'), modelSource.replace(resultsBlock, () => results));
 // The generated input files ride with the dashboard: the page parses these exact
 // bytes. The core file leads with the model's evidence - the ranked records and
 // the peers - and the rest file carries the remaining token-recorded protocols
 // and the screened-out slugs.
 writeFileSync(
   join(out, 'dashboard', 'b-inputs.js'),
-  '// Generated by main.ts from the sealed snapshot.\n' +
+  '// Blank P slugs derive from names. TVL, cap and 7d change x 10^4 are base36.\n' +
     `window.RADAR_INPUTS_TEXT = \`${coreText}\`;\n`,
 );
 writeFileSync(
@@ -192,8 +215,6 @@ for (const name of shots) {
 // The dossier is written last: the scorer rebuilds it from this /output and compares bytes.
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
 
-const watchlistRows = board.filter((r: { watchlist: boolean }) => r.watchlist).length;
-const info = RadarModel.analyse(inputs);
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows ranked (${watchlistRows} watchlist, ${board.length - watchlistRows} early)\n` +
     `token radar: size curve over ${info.pts.length} peers: slope ${info.fit.slope.toFixed(5)}, $${Math.round(info.anchor100).toLocaleString('en-US')} at $100M TVL; held-out median error, full board formula - leave-one-out: curve ${info.looFullCurve.toFixed(2)}x vs category model ${info.looFullInc.toFixed(2)}x; time split (${info.splitTrain} before ${info.splitDate}, ${info.splitTest} after): curve ${info.tsFullCurve.toFixed(2)}x vs category model ${info.tsFullInc.toFixed(2)}x; base curve alone: ${info.looCurve.toFixed(2)}x / ${info.tsCurve.toFixed(2)}x\n` +

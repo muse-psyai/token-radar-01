@@ -8,6 +8,9 @@
 //   implied  = round(curve(TVL) x momentum x maturity), at least $1
 // Rows also carry a held-out range (c-validate.js) and a peer-density grade.
 // No name is special-cased.
+// On this snapshot: 201/201 ranked; 40/40 watchlist plans; 128 peers off-board.
+// #1 Steakhouse Financial $118.2M (held-out range $33.9M-$412.0M);
+// held-out error 3.48x vs 5.15x baseline; train-only range covers 17/32 later peers.
 const RadarModel = (() => {
   const RI = typeof window !== 'undefined' ? window.RadarInputs : require('./y-parse.js');
   const EXCLUDED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX']);
@@ -86,7 +89,7 @@ const RadarModel = (() => {
     const implied = Math.max(1, Math.min(100000000000000, Math.round(base * factors)));
     const near = neighbours(ctx.pts, p.tvl_usd);
     return { slug: p.slug, name: p.name, rank: 0, implied_value_usd: implied,
-      farm_steps: self.farmSteps(p), category: p.category, tvl_usd: p.tvl_usd,
+      farm_steps: [], category: p.category, tvl_usd: p.tvl_usd,
       change_7d: p.change_7d, multiple: Math.round((base / p.tvl_usd) * 1000) / 1000,
       band_low_usd: Math.max(1, Math.round(implied * ctx.bandQ1)),
       band_high_usd: Math.max(1, Math.round(implied * ctx.bandQ3)),
@@ -95,23 +98,22 @@ const RadarModel = (() => {
   }
 
   function buildBoard(inputs) {
-    if (self === null || typeof self.farmSteps !== 'function') {
-      throw new Error('z-farms.js must be loaded before buildBoard: no farmSteps attached');
+    if (typeof self.addFarmPlans !== 'function') {
+      throw new Error('d-farms.js must be loaded before buildBoard');
     }
     if (typeof self.analyse !== 'function') {
       throw new Error('c-validate.js must be loaded before buildBoard: no analyse attached');
     }
     const ctx = self.analyse(inputs);
     const watchlist = new Set(inputs.watchlist);
-    const rows = inputs.pre.map((rec) => RI.expandPre(inputs, rec)).filter(isRadarEligible)
-      .map((p) => scoreProtocol(p, inputs, ctx, watchlist));
+    const protocols = inputs.pre.map((rec) => RI.expandPre(inputs, rec)).filter(isRadarEligible);
+    const rows = protocols.map((p) => scoreProtocol(p, inputs, ctx, watchlist));
     rows.sort((a, b) => b.implied_value_usd - a.implied_value_usd || b.tvl_usd - a.tvl_usd || (a.slug < b.slug ? -1 : 1));
     rows.forEach((row, i) => { row.rank = i + 1; });
+    self.addFarmPlans(rows, protocols);
     return rows;
   }
-
-
-  self = { screenReason, isRadarEligible, monthsListed, momentumFactor, maturityFactor, buildBoard, peerPoints, fitCurve, curveAt, median, quartile, analyse: null, farmSteps: null };
+  self = { screenReason, isRadarEligible, monthsListed, momentumFactor, maturityFactor, buildBoard, peerPoints, fitCurve, curveAt, median, quartile, analyse: null, addFarmPlans: null };
   return self;
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = RadarModel;

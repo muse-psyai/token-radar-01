@@ -49,8 +49,7 @@
       splitDate: SPLIT_DATE, splitTrain: train.length, splitTest: test.length,
       tsCurve: M.median(ts.c), tsIncumbent: M.median(ts.i),
       tsFullCurve: M.median(ts.cf), tsFullInc: M.median(ts.inf) };
-    // Calibration: a band set only from the training peers' own leave-one-out
-    // ratios (full formula), then read against the later cohort's caps.
+    // Calibrate on training peers' leave-one-out ratios, then check later caps.
     const trainRatios = [];
     for (const p of train) {
       const rest = train.filter((q) => q !== p);

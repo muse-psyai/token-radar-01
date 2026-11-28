@@ -19,6 +19,10 @@
 
 <main>
   <section data-el="board-view">
+    <div class="board-summary">
+      <span data-el="summary-counts"></span>
+      <span class="validation-badge" data-el="summary-validation"></span>
+    </div>
     <section class="model-strip" data-el="model-strip"></section>
     <div class="controls">
       <label>Search <input type="text" data-el="q" placeholder="Protocol name"></label>
@@ -40,7 +44,7 @@
           <option value="500000000">$500M</option>
         </select>
       </label>
-      <label>Sort by
+      <label data-el="sort-label">Sort by
         <select data-el="sort">
           <option value="rank">Implied value (rank)</option>
           <option value="tvl">TVL</option>
@@ -56,7 +60,7 @@
     <table data-el="board">
       <thead>
         <tr>
-          <th class="num sortable" data-sort="rank">#</th><th class="sortable" data-sort="name">Protocol</th><th>Category</th>
+          <th class="num sortable" data-sort="rank" scope="col">Rank</th><th class="num" data-el="priority-head" scope="col" hidden>Priority</th><th class="sortable" data-sort="name">Protocol</th><th>Category</th>
           <th class="num sortable" data-sort="tvl">TVL</th><th class="num sortable" data-sort="change">7d</th>
           <th class="num sortable" data-sort="multiple">Multiple</th><th class="num sortable" data-sort="rank">Implied value</th><th>Peer density</th>
         </tr>
@@ -126,7 +130,8 @@
 <script src="y-parse.js"></script>
 <script src="a-model.js"></script>
 <script src="c-validate.js"></script>
-<script src="z-farms.js"></script>
-<script src="d-app.js"></script>
+<script src="z-farm-actions.js"></script>
+<script src="d-farms.js"></script>
+<script src="f-app.js"></script>
 </body>
 </html>
