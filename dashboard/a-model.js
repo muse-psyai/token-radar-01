@@ -10,14 +10,13 @@
 // No name is special-cased.
 // On this snapshot: 201/201 ranked; 40/40 watchlist plans; 128 peers off-board.
 // #1 Steakhouse Financial $118.2M (held-out range $33.9M-$412.0M);
-// held-out error 3.48x vs 5.15x baseline; train-only range covers 17/32 later peers.
+// Median peer-cap error 3.48x vs 5.15x baseline; train-only range covers 17/32 later peers.
 const RadarModel = (() => {
   const RI = typeof window !== 'undefined' ? window.RadarInputs : require('./y-parse.js');
   const EXCLUDED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX']);
   const EXCHANGE_PREFIXES = ['Binance', 'Coinbase', 'Bybit', 'Kraken', 'Bitget', 'OKX', 'Bitfinex', 'Gemini'];
   let self = null;
 
-  // The eligibility rule, applied at every TVL. First matching rule or null.
   function screenReason(p) {
     if (p.category !== null && EXCLUDED_CATEGORIES.has(p.category)) return 'Excluded category: ' + p.category;
     if (/\s(?:V2|v2|2\.0|V3|v3)\s*$/.test(p.name)) return 'Name marks a later version';
@@ -97,23 +96,24 @@ const RadarModel = (() => {
       watchlist: watchlist.has(p.slug), months_listed: months };
   }
 
-  function buildBoard(inputs) {
-    if (typeof self.addFarmPlans !== 'function') {
-      throw new Error('d-farms.js must be loaded before buildBoard');
-    }
-    if (typeof self.analyse !== 'function') {
-      throw new Error('c-validate.js must be loaded before buildBoard: no analyse attached');
-    }
-    const ctx = self.analyse(inputs);
+  function rankRows(inputs, ctx, protocols) {
     const watchlist = new Set(inputs.watchlist);
-    const protocols = inputs.pre.map((rec) => RI.expandPre(inputs, rec)).filter(isRadarEligible);
     const rows = protocols.map((p) => scoreProtocol(p, inputs, ctx, watchlist));
     rows.sort((a, b) => b.implied_value_usd - a.implied_value_usd || b.tvl_usd - a.tvl_usd || (a.slug < b.slug ? -1 : 1));
     rows.forEach((row, i) => { row.rank = i + 1; });
+    return rows;
+  }
+
+  function buildBoard(inputs) {
+    if (typeof self.analyse !== 'function' || typeof self.addFarmPlans !== 'function') {
+      throw new Error('Load c-validate.js and d-farms.js before building the board');
+    }
+    const protocols = inputs.pre.map((rec) => RI.expandPre(inputs, rec)).filter(isRadarEligible);
+    const rows = rankRows(inputs, self.analyse(inputs), protocols);
     self.addFarmPlans(rows, protocols);
     return rows;
   }
-  self = { screenReason, isRadarEligible, monthsListed, momentumFactor, maturityFactor, buildBoard, peerPoints, fitCurve, curveAt, median, quartile, analyse: null, addFarmPlans: null };
+  self = { screenReason, isRadarEligible, monthsListed, momentumFactor, maturityFactor, buildBoard, rankRows, peerPoints, fitCurve, curveAt, median, quartile, analyse: null, addFarmPlans: null };
   return self;
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = RadarModel;

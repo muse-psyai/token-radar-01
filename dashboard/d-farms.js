@@ -1,3 +1,63 @@
+function addFarmPlans(rows, protocols) {
+  const order = watchlistOrder(rows);
+  const bySlug = new Map(protocols.map((p) => [p.slug, p]));
+  for (const row of rows) {
+    const chain = bySlug.get(row.slug).chains[0] ?? 'a verified chain';
+    const [commit, use] = categoryAction(row.category).split('|');
+    const { capital, cap, plan } = farmBudget(row, order.indexOf(row), order.length);
+    row.farm_steps = [
+      verifyRoute(row.name, chain, cap),
+      `Commit. ${commit} on ${chain} with ${capital} in working capital.`,
+      `Use. ${use}. Allow about 15 minutes per review.`,
+      plan, farmRecord, farmExit(row),
+    ];
+  }
+}
+
+function categoryAction(category) {
+  return Object.hasOwn(farmActions, category) ? farmActions[category] : farmActions.general;
+}
+
+// First action | follow-up.
+const farmActions = {
+  'Risk Curators': 'Enter a curated vault|Review allocations and caps weekly',
+  'Onchain Capital Allocator': 'Enter a strategy vault|Compare drawdown with holding monthly',
+  Lending: 'Supply collateral|Borrow at low LTV and test repayment and withdrawal',
+  RWA: 'Check onboarding and enter the fund|Review assets and redemption monthly',
+  'Basis Trading': 'Open a small hedged basis position|Check funding and hedge drift weekly',
+  Yield: 'Enter a yield vault|Review yield sources and redemption monthly',
+  CDP: 'Post collateral and mint conservatively|Check liquidation buffer weekly',
+  Dexs: 'Make a small swap|Review execution and pool exposure weekly',
+  Restaking: 'Enter a restaking vault|Check operators, slashing and exit terms monthly',
+  Chain: 'Use the canonical bridge|Test a native app and the route back',
+  Payments: 'Fund a Lightning wallet with a channel to a well-connected node|Pay a small invoice to verify routing and check channel balances weekly',
+  'Collateral Markets': 'Enter a collateral vault|Check what it secures and review slashing monthly',
+  'Stablecoin Wrapper': 'Wrap a small stablecoin balance|Test unwrapping and check the peg weekly',
+  CeDeFi: 'Check custody and enter the earn product|Test withdrawal and review counterparty exposure monthly',
+  'Staking Pool': 'Check the unbonding period before staking|Review validator exposure, fees and slashing monthly',
+  'Governance Incentives': 'Check access and enter the governance product|Review proposals and vote where eligible',
+  Insurance: 'Enter an underwriting pool after reading the terms|Review claims, coverage and capacity monthly',
+  Derivatives: 'Open a small margin position|Review margin and close the position',
+  'Yield Aggregator': 'Enter an aggregator vault|Review underlying strategies monthly',
+  'Prediction Market': 'Place a small order in a liquid market|Review market resolution rules and exposure weekly',
+  'CDP Manager': 'Open a managed collateral position|Review liquidation buffer and manager changes weekly',
+  'OTC Marketplace': 'Complete required onboarding and place a small OTC order|Verify settlement and log the quoted spread',
+  Farm: 'Enter a verified pool|Review terms and check fees and withdrawals weekly',
+  'Cross Chain Bridge': 'Test a bridge transfer to a chain you use|Check settlement and test the return route',
+  'Liquidity Manager': 'Enter a managed liquidity vault|Compare fees with impermanent loss monthly',
+  'Anchor BTC': 'Test the supported BTC deposit route|Test redemption and review custodian exposure',
+  'Leveraged Farming': 'Enter a vault at its lowest leverage setting|Check position health and liquidation buffer weekly',
+  'Crypto Card Issuer': 'Complete required onboarding and fund a card|Track normal purchases and review conversion and card fees',
+  'Options Vault': 'Enter a vault after checking option exposure|Track strike choices and results over a full cycle',
+  'Dual-Token Stablecoin': 'Acquire the stablecoin side of the system|Check the peg and the redemption path weekly',
+  'Decentralized BTC': 'Test a small wrapped BTC deposit|Test redemption and review bridge or signer risk',
+  'Uncollateralized Lending': 'Enter a pool after checking borrowers and terms|Review repayments monthly and stop adding on missed payments',
+  Privacy: 'Test a small deposit where access is permitted|Test withdrawals and retain transaction records',
+  Indexes: 'Acquire a small index position|Review composition and costs at the next rebalance',
+  'Interest Rate Derivatives': 'Open a small position after checking rate and margin terms|Review exposure and close or roll at cycle end',
+  general: 'Test the verified main product|Review the position and test withdrawals before adding',
+};
+
 function farmPriority(row) { return row.band_low_usd / row.tvl_usd; }
 
 function watchlistOrder(rows) {
@@ -5,89 +65,31 @@ function watchlistOrder(rows) {
     .sort((a, b) => farmPriority(b) - farmPriority(a) || a.rank - b.rank);
 }
 
-function testCapital(row, index, count) {
-  const tier = [2500, 1000, 250][Math.floor(3 * index / count)];
-  return row.confidence === 'Sparse' ? tier / 2 : tier;
+function verifyRoute(name, chain, cap) {
+  return `Verify. Open ${name}'s official app via its DefiLlama listing. Confirm three things on ${chain}: product live, asset accepted, and how withdrawals work. Stop with $0 committed unless all three pass within about 10 minutes. Skip if quoted entry + exit costs exceed $${cap}.`;
 }
 
-const farmOrder = ['Verify', 'Commit', 'Use', 'Plan block', 'Record', 'Exit'];
-const farmChecks = 'product live, asset accepted, and how withdrawals work';
-const farmStop = 'Stop with $0 committed unless all three pass within about 10 minutes.';
-const farmBudgetRule = 'Capital|Non-recoverable costs|Plan at least 8 weeks|Set exit trigger';
-const farmRecord = 'No reward terms are published. Nothing in the log is owed to you.';
-const farmExit = 'Stop adding if TVL halves. Withdraw if the product shuts down.';
-const farmUpsize = 'If 7d TVL fell, wait for the next weekly TVL check before upsizing.';
-
-const riskCurators = 'Enter a curated vault|Review market allocations and caps weekly';
-const capitalAllocator = 'Enter a strategy vault|Compare its drawdown with holding monthly';
-const lending = 'Supply collateral|Borrow at low LTV and test repayment and withdrawal';
-const rwa = 'Verify onboarding and enter the fund|Review assets and redemption terms monthly';
-const basisTrading = 'Open a small hedged basis position|Check funding and hedge drift weekly';
-const yieldVault = 'Enter a yield vault|Check the source of yield and redemption terms monthly';
-const cdp = 'Post collateral and mint conservatively|Check liquidation buffer weekly';
-const dexs = 'Make a small swap|Check execution and monitor pool exposure weekly';
-const derivatives = 'Open a small margin position|Review margin and close the position';
-const restaking = 'Enter a restaking vault|Check operators, slashing and exit terms monthly';
-const yieldAggregator = 'Enter an aggregator vault|Review underlying strategies monthly';
-const chain = 'Use the canonical bridge|Test a native app and the route back';
-const payments = 'Fund a working wallet|Make real payments and check settlement weekly';
-
-const farmActions = {
-  ...(typeof window === 'undefined' ? require('./z-farm-actions.js') : window.RadarFarmActions),
-  'Risk Curators': riskCurators,
-  'Onchain Capital Allocator': capitalAllocator,
-  Lending: lending,
-  RWA: rwa,
-  'Basis Trading': basisTrading,
-  Yield: yieldVault,
-  CDP: cdp,
-  Dexs: dexs,
-  Derivatives: derivatives,
-  Restaking: restaking,
-  'Yield Aggregator': yieldAggregator,
-  Chain: chain,
-  Payments: payments,
-};
-
-function feeCap(tvl) {
-  if (tvl >= 500000000) return 150;
-  if (tvl >= 100000000) return 100;
-  return tvl >= 20000000 ? 60 : 40;
+function farmBudget(row, index, count) {
+  const tvl = row.tvl_usd;
+  const tier = tvl >= 500000000 ? 3 : tvl >= 100000000 ? 2 : tvl >= 20000000 ? 1 : 0;
+  const ranges = [[100, 500], [250, 1000], [500, 2000], [1000, 5000]];
+  const ceilings = [40, 60, 100, 150];
+  const budgets = [2500, 1000, 250];
+  const divisor = row.confidence === 'Sparse' ? 2 : 1;
+  const amounts = index < 0 ? ranges[tier] : [budgets[Math.floor(3 * index / count)] / divisor];
+  const capital = amounts.map((v) => '$' + v.toLocaleString('en-US')).join('-');
+  const cap = Math.min(ceilings[tier], Math.floor(amounts[0] / 10));
+  const priority = index < 0 ? '' :
+    ` Watchlist priority #${index + 1} of ${count} (low cap / TVL ${farmPriority(row).toFixed(3)}x).`;
+  const plan = `Plan block. Illustrative test budget ${capital} (capital sizing heuristic only). Non-recoverable costs capped at $${cap} (fees, spreads, interest). Plan at least 8 weeks. Exit trigger if TVL halves, the product winds down or a token is officially ruled out.${priority}`;
+  return { capital, cap, plan };
 }
 
-function stakeTier(tvl) {
-  if (tvl >= 500000000) return '$1,000-$5,000';
-  if (tvl >= 100000000) return '$500-$2,000';
-  return tvl >= 20000000 ? '$250-$1,000' : '$100-$500';
-}
+const farmRecord = 'Record. No reward terms are published in this snapshot. Keep a dated log of deposits, withdrawals, balances and fees (5 minutes weekly). Nothing in the log is owed to you.';
 
-function farmSteps(row, protocol, index, count) {
-  const watch = index !== undefined;
-  const venue = protocol.chains[0] ?? 'a chain confirmed in the official app';
-  const capital = watch ? '$' + testCapital(row, index, count).toLocaleString('en-US') : stakeTier(row.tvl_usd);
-  const allocation = watch
-    ? `Watchlist priority #${index + 1} of ${count} (low band / TVL ${farmPriority(row).toFixed(3)}x). Test capital is an allocation heuristic, not a reward estimate.`
-    : 'Set working capital before starting.';
-  const action = Object.hasOwn(farmActions, row.category) ? farmActions[row.category] : farmActions.general;
-  const [commit, use] = action.split('|');
-  const verify = `Open ${row.name}'s official app via its DefiLlama listing. Confirm three things on ${venue}: ${farmChecks}. ${farmStop}`;
-  const weeklyCheck = row.change_7d < 0 ? ' ' + farmUpsize : '';
-  const [capitalRule, costRule, horizonRule, exitRule] = farmBudgetRule.split('|');
-  const budget = `${capitalRule} ${capital}. ${costRule} capped at $${feeCap(row.tvl_usd)} (fees, spreads, interest). ${horizonRule}. ${exitRule}: TVL halves, the product winds down or a token is officially ruled out. ${allocation}`;
-  const record = `Keep a dated log of deposits, withdrawals, balances and fees (5 minutes weekly). ${farmRecord}`;
-  const exit = `${farmExit} Withdraw at the next review if a token is officially ruled out. If a claim process is officially announced, use only the official claim page.${weeklyCheck}`;
-  const steps = [verify, `${commit} on ${venue} with ${capital} in working capital.`,
-    `${use}. Allow about 15 minutes per review.`, budget, record, exit];
-  return farmOrder.map((name, i) => `${name}. ${steps[i]}`);
-}
-
-function addFarmPlans(rows, protocols) {
-  const order = watchlistOrder(rows);
-  const priorities = new Map(order.map((row, i) => [row.slug, i]));
-  const bySlug = new Map(protocols.map((p) => [p.slug, p]));
-  for (const row of rows) {
-    row.farm_steps = farmSteps(row, bySlug.get(row.slug), priorities.get(row.slug), order.length);
-  }
+function farmExit(row) {
+  const weekly = row.change_7d < 0 ? ' If 7d TVL fell, wait for the next weekly TVL check before upsizing.' : '';
+  return `Exit. Stop adding if TVL halves. Withdraw if the product shuts down or at the next review if a token is officially ruled out. Use only the official claim page if one is officially announced.${weekly}`;
 }
 
 if (typeof window !== 'undefined') window.RadarModel.addFarmPlans = addFarmPlans;

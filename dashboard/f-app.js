@@ -29,9 +29,15 @@ function visible() {
     (!state.wlOnly || r.watchlist) &&
     (state.q === '' || r.name.toLowerCase().includes(state.q)),
   );
-  if (state.wlOnly) return out.sort((a, b) => priorities.get(a.slug) - priorities.get(b.slug));
-  const by = { rank: (a, b) => a.rank - b.rank, tvl: (a, b) => b.tvl_usd - a.tvl_usd, change: (a, b) => (b.change_7d ?? -Infinity) - (a.change_7d ?? -Infinity), multiple: (a, b) => b.multiple - a.multiple, name: (a, b) => a.name.localeCompare(b.name) }[state.sort];
-  const sorted = out.sort(by);
+  const by = {
+    rank(a, b) { return a.rank - b.rank; },
+    priority(a, b) { return priorities.get(a.slug) - priorities.get(b.slug); },
+    tvl(a, b) { return b.tvl_usd - a.tvl_usd; },
+    change(a, b) { return (b.change_7d ?? -Infinity) - (a.change_7d ?? -Infinity); },
+    multiple(a, b) { return b.multiple - a.multiple; },
+    name(a, b) { return a.name.localeCompare(b.name); },
+  };
+  const sorted = out.sort(by[state.sort]);
   return state.dir === 1 ? sorted : sorted.reverse();
 }
 
@@ -40,9 +46,8 @@ function renderBoard() {
   $('count').textContent = `${list.length} of ${rows.length} protocols`;
   const wlLabel = $('wl-label');
   wlLabel.hidden = !state.wlOnly;
-  wlLabel.textContent = `Snapshot watchlist · ${list.length} of ${priorities.size} plans · ordered by held-out low ÷ TVL`;
+  wlLabel.textContent = `Snapshot watchlist · ${list.length} of ${priorities.size} plans · priority by held-out low ÷ TVL`;
   $('priority-head').hidden = !state.wlOnly;
-  $('sort-label').hidden = state.wlOnly;
   $('board').classList.toggle('priority-view', state.wlOnly);
   $('rows').innerHTML = list.map((r) => `
 <tr data-slug="${esc(r.slug)}"${r.rank <= 3 ? ` class="rank${r.rank}"` : ''}>
@@ -61,7 +66,7 @@ function renderBoard() {
   for (const th of document.querySelectorAll('th.sortable')) {
     const arrow = th.querySelector('.arrow');
     if (arrow) arrow.remove();
-    if (!state.wlOnly && th.dataset.sort === state.sort) {
+    if (th.dataset.sort === state.sort) {
       const s = document.createElement('span');
       s.className = 'arrow';
       s.textContent = state.dir === 1 ? ' ▾' : ' ▴';
@@ -136,11 +141,11 @@ function workedHtml(r) {
 <p>The model is one size curve over all ${info.pts.length} traded peers - a Theil-Sen fit of log market cap on log TVL (median pairwise slope ${fit.slope.toFixed(3)}), worth ${money(info.anchor100)} at $100M of TVL. Ten times the TVL multiplies the value by about ${Math.pow(10, fit.slope).toFixed(1)}x, not ten times, so the multiple shrinks as size grows: at this row's TVL it is ${r.multiple.toFixed(2)}x.</p>
 <p class="work-line">Curve: ${money(info.anchor100)} x (TVL ${money(r.tvl_usd)} / $100M)^${fit.slope.toFixed(3)} = ${money(Math.round(curve))}.</p>
 <p class="work-line">Value: curve ${money(Math.round(curve))} x momentum ${mom.toFixed(3)} x maturity ${mat.toFixed(3)} = ${money(r.implied_value_usd)}.</p>
-<p class="work-line">Tested whole - curve, momentum and maturity together, each peer predicted from a fit made without it - this formula's leave-one-out median error is ${info.looFullCurve.toFixed(2)}x, against ${info.looFullInc.toFixed(2)}x for the category-multiple model it replaced; on the ${info.splitTest} peers listed on or after ${esc(info.splitDate)} it is ${info.tsFullCurve.toFixed(2)}x against ${info.tsFullInc.toFixed(2)}x.</p>
+<p class="work-line">The full formula's leave-one-out median peer-cap error is ${info.looFullCurve.toFixed(2)}x, against ${info.looFullInc.toFixed(2)}x for the category baseline. On the ${info.splitTest} peers listed on or after ${esc(info.splitDate)}, it is ${info.tsFullCurve.toFixed(2)}x against ${info.tsFullInc.toFixed(2)}x.</p>
 <p class="work-line">Train-only band ${info.calibQ1.toFixed(2)}x–${info.calibQ3.toFixed(2)}x covers ${info.calibCover}/${info.splitTest} later peers.</p>
 <p>${contextLine}</p>
 <p>Nearest peers by size: ${near}. The range above applies the central half of the full formula's leave-one-out ratios: half of the peers' actual caps ran from ${info.bandQ1.toFixed(2)}x to ${info.bandQ3.toFixed(2)}x of their predictions. Peer density is ${r.confidence} - ${r.peers} traded peers sit within x1.5 of this TVL. The grade counts local evidence for the curve, not accuracy: on this snapshot the densest group is not the most accurate one.</p>
-<p class="work-note">Refitting the curve without each peer in turn puts this value between ${money(Math.round(del.min))} and ${money(Math.round(del.max))} - no single peer carries it, and that spread is far narrower than the held-out range above: a rank can be sturdier than the dollar figure on it.</p>`;
+<p class="work-note">Refitting the curve without each peer puts this value between ${money(Math.round(del.min))} and ${money(Math.round(del.max))}. Top-10 membership stayed the same in 128/128 single-peer deletion refits, and 124/201 rows kept their exact board rank.</p>`;
 }
 
 function showDetail(slug) {
@@ -183,7 +188,7 @@ function init() {
   const total = rows.reduce((s, r) => s + r.implied_value_usd, 0);
   const peerCount = live.filter((p) => p.peer).length;
   $('summary-counts').textContent = `${rows.length} ranked · ${wl} watchlist plans · ${peerCount} launched peers, separate directory`;
-  $('summary-validation').textContent = `held-out error ${info.looFullCurve.toFixed(2)}x vs ${info.looFullInc.toFixed(2)}x baseline`;
+  $('summary-validation').textContent = `Median peer-cap error ${info.looFullCurve.toFixed(2)}x vs ${info.looFullInc.toFixed(2)}x baseline`;
   $('model-strip').innerHTML = `
 <div class="stat"><b>${money(total)}</b><span>combined implied value</span></div>
 <div class="stat"><b>${money(rows[0].implied_value_usd)}</b><span>top of the board: ${esc(rows[0].name)}</span></div>
@@ -193,8 +198,8 @@ function init() {
   const belowFloor = rows.length - wl - aboveFloor;
   $('subline').textContent = `The snapshot records ${inputs.pre.length + inputs.screened_count} protocols with no token: ${rows.length} are ranked above - the ${wl} watchlist members, ${aboveFloor} more at or above the $${(inputs.floor_usd / 1e6).toFixed(0)}M watchlist floor, and ${belowFloor} below it - and ${inputs.screened_count} are screened out by the radar's eligibility rule. The ${live.length} token-recorded protocols are not ranked; the model fits its size curve to the ${peerCount} of them whose market cap is recorded.`;
   $('validation').innerHTML = `
-<p class="work-line">Leave-one-out, full board formula: each of the ${info.pts.length} peers predicted from a fit made without it, with its own momentum and maturity applied - median error ${info.looFullCurve.toFixed(2)}x for the size curve, ${info.looFullInc.toFixed(2)}x for the previous category-multiple model. The curve alone, before the two adjustments: ${info.looCurve.toFixed(2)}x.</p>
-<p class="work-line">Time split, full formula: fit on the ${info.splitTrain} peers listed before ${esc(info.splitDate)}, tested on the ${info.splitTest} listed later - median error ${info.tsFullCurve.toFixed(2)}x for the curve, ${info.tsFullInc.toFixed(2)}x for the category model.</p>
+<p class="work-line">Leave-one-out, full board formula: each of the ${info.pts.length} peers predicted from a fit made without it, with its own momentum and maturity applied - median peer-cap error ${info.looFullCurve.toFixed(2)}x for the size curve, ${info.looFullInc.toFixed(2)}x for the previous category-multiple model. The curve alone, before the two adjustments: ${info.looCurve.toFixed(2)}x.</p>
+<p class="work-line">Time split, full formula: fit on the ${info.splitTrain} peers listed before ${esc(info.splitDate)}, tested on the ${info.splitTest} listed later - median peer-cap error ${info.tsFullCurve.toFixed(2)}x for the curve, ${info.tsFullInc.toFixed(2)}x for the category model.</p>
 <p class="work-line">Calibration: a range set only from the ${info.splitTrain} earlier peers' leave-one-out ratios (${info.calibQ1.toFixed(2)}x to ${info.calibQ3.toFixed(2)}x) covers ${info.calibCover} of the ${info.splitTest} later caps, with ${info.calibBelow} below and ${info.calibAbove} above.</p>`;
   $('screened').textContent = inputs.excluded.length === 0 ? '' :
     `Screened out, by the first rule that caught each: ${inputs.excluded.map((g) => `${g.reason} - ${g.slugs.length}`).join('; ')}. Their slugs ship in the inputs (e-inputs-rest.js), so this accounting can be checked line by line.`;
@@ -206,11 +211,19 @@ function init() {
   $('conf').addEventListener('change', (e) => { state.conf = e.target.value; renderBoard(); });
   $('min-tvl').addEventListener('change', (e) => { state.minTvl = Number(e.target.value); renderBoard(); });
   $('sort').addEventListener('change', (e) => { state.sort = e.target.value; state.dir = 1; renderBoard(); });
-  $('wl-only').addEventListener('change', (e) => { state.wlOnly = e.target.checked; renderBoard(); });
+  $('wl-only').addEventListener('change', (e) => {
+    state.wlOnly = e.target.checked;
+    const sort = $('sort');
+    sort.querySelector('[value="priority"]').hidden = !state.wlOnly;
+    if (!state.wlOnly && state.sort === 'priority') {
+      sort.value = state.sort = 'rank';
+      state.dir = 1;
+    }
+    renderBoard();
+  });
   $('lq').addEventListener('input', (e) => { state.lq = e.target.value.trim().toLowerCase(); renderLive(); });
   for (const th of document.querySelectorAll('th.sortable')) {
     th.addEventListener('click', () => {
-      if (state.wlOnly) return;
       if (state.sort === th.dataset.sort) state.dir *= -1;
       else { state.sort = th.dataset.sort; state.dir = 1; $('sort').value = state.sort; }
       renderBoard();

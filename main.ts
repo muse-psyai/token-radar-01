@@ -160,11 +160,30 @@ const millions = (value: number): string => `$${(value / 1e6).toFixed(1)}M`;
 const results = [
   `// On this snapshot: ${board.length}/${eligible.length} ranked; ${watchlistRows}/${snapshot.watchlist.length} watchlist plans; ${info.pts.length} peers off-board.`,
   `// #${top.rank} ${top.name} ${millions(top.implied_value_usd)} (held-out range ${millions(top.band_low_usd)}-${millions(top.band_high_usd)});`,
-  `// held-out error ${info.looFullCurve.toFixed(2)}x vs ${info.looFullInc.toFixed(2)}x baseline; train-only range covers ${info.calibCover}/${info.splitTest} later peers.`,
+  `// Median peer-cap error ${info.looFullCurve.toFixed(2)}x vs ${info.looFullInc.toFixed(2)}x baseline; train-only range covers ${info.calibCover}/${info.splitTest} later peers.`,
 ].join('\n');
 const modelSource = readFileSync(join(here, 'dashboard', 'a-model.js'), 'utf8');
 const resultsBlock = /^\/\/ On this snapshot:.*\n\/\/ .*\n\/\/ .*(?=\nconst RadarModel)/m;
 assert.equal(modelSource.match(resultsBlock)?.[0], results, 'a-model.js snapshot results');
+
+const rankedProtocols = inputs.pre.map((rec: unknown) => RadarInputs.expandPre(inputs, rec))
+  .filter(RadarModel.isRadarEligible);
+const originalRanks = new Map(board.map((row) => [row.slug, row.rank]));
+const exactRanks = new Set(originalRanks.keys());
+let stableTopTen = 0;
+for (const omitted of info.pts) {
+  const pts = info.pts.filter((peer: unknown) => peer !== omitted);
+  const fit = RadarModel.fitCurve(pts);
+  const refit: BoardRow[] = RadarModel.rankRows(inputs, { ...info, pts, fit }, rankedProtocols);
+  if (refit.slice(0, 10).every((row) => originalRanks.get(row.slug)! <= 10)) stableTopTen++;
+  for (const row of refit) {
+    if (row.rank !== originalRanks.get(row.slug)) exactRanks.delete(row.slug);
+  }
+}
+const stability = `Top-10 membership stayed the same in ${stableTopTen}/${info.pts.length} single-peer deletion refits, and ${exactRanks.size}/${board.length} rows kept their exact board rank.`;
+const appSource = readFileSync(join(here, 'dashboard', 'f-app.js'), 'utf8');
+const stabilityLine = /Top-10 membership [^<]+(?=<\/p>)/;
+assert.equal(appSource.match(stabilityLine)?.[0], stability, 'f-app.js single-peer deletion rank stability');
 
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
@@ -186,6 +205,7 @@ function copyFiles(from: string, to: string): string[] {
 
 copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
 writeFileSync(join(out, 'dashboard', 'a-model.js'), modelSource.replace(resultsBlock, () => results));
+writeFileSync(join(out, 'dashboard', 'f-app.js'), appSource.replace(stabilityLine, () => stability));
 // The generated input files ride with the dashboard: the page parses these exact
 // bytes. The core file leads with the model's evidence - the ranked records and
 // the peers - and the rest file carries the remaining token-recorded protocols
@@ -217,6 +237,7 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows ranked (${watchlistRows} watchlist, ${board.length - watchlistRows} early)\n` +
-    `token radar: size curve over ${info.pts.length} peers: slope ${info.fit.slope.toFixed(5)}, $${Math.round(info.anchor100).toLocaleString('en-US')} at $100M TVL; held-out median error, full board formula - leave-one-out: curve ${info.looFullCurve.toFixed(2)}x vs category model ${info.looFullInc.toFixed(2)}x; time split (${info.splitTrain} before ${info.splitDate}, ${info.splitTest} after): curve ${info.tsFullCurve.toFixed(2)}x vs category model ${info.tsFullInc.toFixed(2)}x; base curve alone: ${info.looCurve.toFixed(2)}x / ${info.tsCurve.toFixed(2)}x\n` +
+    `token radar: size curve over ${info.pts.length} peers: slope ${info.fit.slope.toFixed(5)}, $${Math.round(info.anchor100).toLocaleString('en-US')} at $100M TVL; median peer-cap error, full board formula - leave-one-out: curve ${info.looFullCurve.toFixed(2)}x vs category model ${info.looFullInc.toFixed(2)}x; time split (${info.splitTrain} before ${info.splitDate}, ${info.splitTest} after): curve ${info.tsFullCurve.toFixed(2)}x vs category model ${info.tsFullInc.toFixed(2)}x; base curve alone: ${info.looCurve.toFixed(2)}x / ${info.tsCurve.toFixed(2)}x\n` +
+    `token radar: ${stability}\n` +
     `token radar: wrote board.json, dashboard/ (with generated b-inputs.js and e-inputs-rest.js), screenshots/ (${shots.length} images) and dossier.json under ${out}\n`,
 );

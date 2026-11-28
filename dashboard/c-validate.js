@@ -1,9 +1,4 @@
-// The radar's validation checks, attached to the shared model (a-model.js) as
-// RadarModel.analyse - recomputed from the shipped inputs on every load:
-// leave-one-out over every peer, and a time split at 2024-12-19, each scored
-// for the base predictor and for the full board formula (base x the peer's
-// own momentum x maturity). The board's range is the central half of the
-// full formula's leave-one-out ratios.
+// Held-out peer-cap validation.
 (() => {
   const M = typeof window !== 'undefined' ? window.RadarModel : require('./a-model.js');
   const SPLIT_DATE = '2024-12-19';
