@@ -5,7 +5,7 @@
 // checking against the program's board.json. No network.
 
 const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT);
-const table = RadarModel.peerTable(inputs);
+const info = RadarModel.analyse(inputs);
 const rows = RadarModel.buildBoard(inputs);
 const live = RadarInputs.liveRows(inputs);
 window.RADAR_BOARD = rows;
@@ -114,42 +114,33 @@ function bandPos(r) {
 }
 
 function workedHtml(r) {
-  const stats = RadarModel.peerStatsFor(r.category, table);
   const mom = RadarModel.momentumFactor(r.change_7d);
   const mat = RadarModel.maturityFactor(r.months_listed);
-  const factors = mom * mat;
+  const fit = info.fit;
+  const curve = info.anchor100 * Math.pow(r.tvl_usd / 100000000, fit.slope);
   const cat = esc(r.category ?? 'uncategorised');
-  let peersLine;
-  if (stats.peers === 0) {
-    peersLine = `The ${cat} category has no traded peer with a usable market cap in the snapshot, so the global median ratio of ${stats.globalMedian.toFixed(3)}x applies directly - no category evidence stands behind this row's multiple at all.`;
-  } else if (stats.peers <= 4) {
-    const named = stats.peerNames.map((p) => `${esc(p.name)} at ${p.ratio.toFixed(2)}x`).join(', ');
-    peersLine = stats.peers === 1
-      ? `The ${cat} category's only traded peer is ${named} - one observation is the whole evidence, named here so the rank can be judged against it.`
-      : `The ${cat} category's traded peers are ${named} - few enough to name in full, so the rank can be judged against them.`;
+  const catPeers = RadarModel.categoryPeers(inputs, r.category);
+  let contextLine;
+  if (catPeers.length === 0) {
+    contextLine = `No traded protocol in the ${cat} category has a usable market cap in the snapshot, so no category evidence stands behind this row at all - the curve, fitted across every category, is the whole of it.`;
+  } else if (catPeers.length <= 4) {
+    const named = catPeers.map((p) => `${esc(p.name)} at ${p.ratio.toFixed(2)}x (TVL ${money(p.tvl)})`).join(', ');
+    contextLine = catPeers.length === 1
+      ? `For context, the ${cat} category's only traded peer is ${named}. A constant category multiple would carry that one ratio to any size; the curve instead asks what a protocol of this TVL is worth across all ${info.pts.length} peers, because a multiple observed at one size does not survive unchanged at another.`
+      : `For context, the ${cat} category's traded peers are ${named}. The curve does not use their median: it asks what a protocol of this TVL is worth across all ${info.pts.length} peers, because a multiple observed at one size does not survive unchanged at another.`;
   } else {
-    peersLine = `The ${cat} category has ${stats.peers} traded peers in the snapshot; their median market-cap / TVL ratio is ${stats.catMedian.toFixed(3)}x.`;
+    const med = catPeers[Math.floor(catPeers.length / 2)].ratio;
+    contextLine = `For context, the ${cat} category has ${catPeers.length} traded peers, median ratio ${med.toFixed(2)}x. The curve does not use that median: it asks what a protocol of this TVL is worth across all ${info.pts.length} peers, because a multiple observed at one size does not survive unchanged at another.`;
   }
-  const shrinkLine = stats.peers === 0
-    ? `Multiple: the global median, ${stats.multiple.toFixed(3)}x.`
-    : `Multiple: (${stats.peers} x ${stats.catMedian.toFixed(3)} + 6 x ${stats.globalMedian.toFixed(3)}) / (${stats.peers} + 6) = ${stats.multiple.toFixed(3)}x - the category median shrunk toward the global median, ratios winsorised to [0.02, 4].`;
-  const bandLine = stats.peers >= 4
-    ? 'The band is the category\u2019s own first and third quartile ratios, applied the same way.'
-    : 'The band falls back to the global quartiles: fewer than four peers cannot make a spread of their own.';
-  let sensLine = '';
-  const without = RadarModel.peerStatsWithoutLargest(r.category, table);
-  if (without !== null && stats.peers >= 1) {
-    const largest = stats.peerNames[stats.peerNames.length - 1];
-    const alt = Math.max(1, Math.round(r.tvl_usd * without.multiple * factors));
-    sensLine = `<p class="work-note">Sensitivity: with the largest peer (${esc(largest.name)}, ${largest.ratio.toFixed(2)}x) removed from both the category and the global pool, the multiple would be ${without.multiple.toFixed(3)}x and this value ${money(alt)} - that distance is how much of the rank one peer carries.</p>`;
-  }
+  const near = RadarModel.nearestPeers(inputs, r.tvl_usd, 3)
+    .map((p) => `${esc(p.name)} (TVL ${money(p.tvl)}, cap ${money(p.mcap)})`).join(', ');
   return `
 <h3>How this value is derived</h3>
-<p>${peersLine}</p>
-<p class="work-line">${shrinkLine}</p>
-<p class="work-line">Value: TVL ${money(r.tvl_usd)} x ${stats.multiple.toFixed(3)} x momentum ${mom.toFixed(3)} x maturity ${mat.toFixed(3)} = ${money(r.implied_value_usd)}.</p>
-<p>${bandLine} Confidence is ${r.confidence}: it grades the peer evidence behind the multiple, not the protocol itself.</p>
-${sensLine}`;
+<p>The model is one size curve over all ${info.pts.length} traded peers - a Theil-Sen fit of log market cap on log TVL (median pairwise slope ${fit.slope.toFixed(3)}), worth ${money(info.anchor100)} at $100M of TVL. Ten times the TVL multiplies the value by about ${Math.pow(10, fit.slope).toFixed(1)}x, not ten times, so the multiple shrinks as size grows: at this row's TVL it is ${r.multiple.toFixed(2)}x.</p>
+<p class="work-line">Curve: ${money(info.anchor100)} x (TVL ${money(r.tvl_usd)} / $100M)^${fit.slope.toFixed(3)} = ${money(Math.round(curve))}.</p>
+<p class="work-line">Value: curve ${money(Math.round(curve))} x momentum ${mom.toFixed(3)} x maturity ${mat.toFixed(3)} = ${money(r.implied_value_usd)}.</p>
+<p>${contextLine}</p>
+<p>Nearest peers by size: ${near}. The range above is the central half of the curve's leave-one-out prediction ratios on the peers (${info.bandQ1.toFixed(2)}x to ${info.bandQ3.toFixed(2)}x of the actual caps) - half of the held-out predictions landed inside it. Confidence is ${r.confidence}: it counts the traded peers of comparable size (${r.peers} within x1.5 of this TVL), not the protocol itself.</p>`;
 }
 
 function showDetail(slug) {
@@ -162,15 +153,15 @@ function showDetail(slug) {
 <p class="sub">Rank #${r.rank} of ${rows.length} &middot; ${esc(r.category ?? 'Uncategorised')} &middot; records no token in the snapshot</p>
 <div class="facts">
 <div class="fact"><b>${money(r.implied_value_usd)}</b><span>Implied value</span></div>
-<div class="fact"><b>${money(r.band_low_usd)} - ${money(r.band_high_usd)}</b><span>Peer band (Q1-Q3)</span></div>
+<div class="fact"><b>${money(r.band_low_usd)} - ${money(r.band_high_usd)}</b><span>Held-out range (central half)</span></div>
 <div class="fact"><b>${money(r.tvl_usd)}</b><span>TVL</span></div>
 <div class="fact"><b>${r.change_7d === null ? '-' : `${r.change_7d >= 0 ? '+' : ''}${r.change_7d.toFixed(1)}%`}</b><span>7d TVL change</span></div>
-<div class="fact"><b>${r.multiple.toFixed(2)}x</b><span>Category multiple</span></div>
+<div class="fact"><b>${r.multiple.toFixed(2)}x</b><span>Curve multiple at this TVL</span></div>
 <div class="fact"><b>${months}</b><span>Months tracked, no token</span></div>
 </div>
 <div class="bandbar">
 <div class="bb-track"><span class="bb-marker" style="left:${bandPos(r)}%"></span></div>
-<div class="bb-labels"><span>Peer band low ${money(r.band_low_usd)}</span><b>Implied ${money(r.implied_value_usd)}</b><span>Peer band high ${money(r.band_high_usd)}</span></div>
+<div class="bb-labels"><span>Held-out low ${money(r.band_low_usd)}</span><b>Implied ${money(r.implied_value_usd)}</b><span>Held-out high ${money(r.band_high_usd)}</span></div>
 </div>
 ${workedHtml(r)}
 <h3>Farm plan</h3>
@@ -198,11 +189,14 @@ function init() {
 <div class="stat"><b>${wl}/${inputs.watchlist.length}</b><span>snapshot watchlist members ranked</span></div>
 <div class="stat"><b>${money(total)}</b><span>combined implied value</span></div>
 <div class="stat"><b>${money(rows[0].implied_value_usd)}</b><span>top of the board: ${esc(rows[0].name)}</span></div>
-<button class="stat statbtn" data-el="stat-live" type="button"><b>${live.length}</b><span>protocols with a token recorded - ${peerCount} supplied peer ratios - open the list</span></button>`;
+<button class="stat statbtn" data-el="stat-live" type="button"><b>${live.length}</b><span>protocols with a token recorded - the size curve is fitted to ${peerCount} of them - open the list</span></button>`;
   $('stat-live').addEventListener('click', showLive);
   const aboveFloor = rows.filter((r) => !r.watchlist && r.tvl_usd >= inputs.floor_usd).length;
   const belowFloor = rows.length - wl - aboveFloor;
-  $('subline').textContent = `The snapshot records ${inputs.pre.length + inputs.screened_count} protocols with no token: ${rows.length} are ranked above - the ${wl} watchlist members, ${aboveFloor} more at or above the $${(inputs.floor_usd / 1e6).toFixed(0)}M watchlist floor, and ${belowFloor} below it - and ${inputs.screened_count} are screened out by the radar's eligibility rule. The ${live.length} token-recorded protocols are not ranked; the model only reads their ratios.`;
+  $('subline').textContent = `The snapshot records ${inputs.pre.length + inputs.screened_count} protocols with no token: ${rows.length} are ranked above - the ${wl} watchlist members, ${aboveFloor} more at or above the $${(inputs.floor_usd / 1e6).toFixed(0)}M watchlist floor, and ${belowFloor} below it - and ${inputs.screened_count} are screened out by the radar's eligibility rule. The ${live.length} token-recorded protocols are not ranked; the model fits its size curve to the ${peerCount} of them whose market cap is recorded.`;
+  $('validation').innerHTML = `
+<p class="work-line">Leave-one-out: each of the ${info.pts.length} peers predicted from a fit made without it - median error ${info.looCurve.toFixed(2)}x for the size curve, ${info.looIncumbent.toFixed(2)}x for the previous category-multiple model.</p>
+<p class="work-line">Time split: fit on the ${info.splitTrain} peers listed before ${esc(info.splitDate)}, tested on the ${info.splitTest} listed later - median error ${info.tsCurve.toFixed(2)}x for the curve, ${info.tsIncumbent.toFixed(2)}x for the category model.</p>`;
   $('screened').textContent = inputs.excluded.length === 0 ? '' :
     `Screened out, by the first rule that caught each: ${inputs.excluded.map((g) => `${g.reason} - ${g.slugs.length}`).join('; ')}. Their slugs ship in the inputs (e-inputs-rest.js), so this accounting can be checked line by line.`;
   const cats = [...new Set(rows.map((r) => r.category ?? 'Uncategorised'))].sort();

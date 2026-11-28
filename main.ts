@@ -24,6 +24,7 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const require = createRequire(import.meta.url);
 // The shared model: plain JavaScript, loaded by this program and by the page alike.
 const RadarModel = require('./dashboard/a-model.js');
+require('./dashboard/c-validate.js'); // attaches RadarModel.analyse (the validation checks)
 const RadarInputs = require('./dashboard/y-parse.js');
 // Farm plans live in their own file; the shared model refuses to build a board
 // without them, so attach before anything is scored.
@@ -81,7 +82,13 @@ const chainIndex = (c: string): number => {
 };
 const blank = (v: number | string | null): string => (v === null ? '' : String(v));
 type PreFull = [string, string, number, number, number | null, string | null, number[]];
-type LiveFull = [string, string | null, number, number, number | null];
+type LiveFull = [string, string | null, number, number, number | null, string | null];
+// A live record's listing day ships as base36 days since 2020-01-01: the model's
+// time-split validation needs the peers' listing dates, and the compact code
+// keeps the shipped bytes small. The snapshot's dates all fall in 2021-2026.
+const DAY_EPOCH = Date.UTC(2020, 0, 1);
+const dayCode = (iso: string | null): string | null =>
+  iso === null ? null : Math.round((Date.parse(`${iso}T00:00:00Z`) - DAY_EPOCH) / 86400000).toString(36);
 const preFull: PreFull[] = [];
 const liveFull: LiveFull[] = [];
 for (const p of snapshot.protocols) {
@@ -93,7 +100,7 @@ for (const p of snapshot.protocols) {
     const day = p.listed_at === null ? null : p.listed_at.replaceAll('-', '');
     preFull.push([p.slug, p.name, ci, p.tvl_usd, chg, day, p.chains.slice(0, 3).map(chainIndex)]);
   } else {
-    liveFull.push([p.name, p.symbol, ci, p.tvl_usd, p.mcap_usd]);
+    liveFull.push([p.name, p.symbol, ci, p.tvl_usd, p.mcap_usd, dayCode(p.listed_at)]);
   }
 }
 // A peer supplies one of the model's ratios: a positive market cap over a positive
@@ -103,7 +110,7 @@ const isPeer = (r: LiveFull): boolean => r[4] !== null && r[4] > 0 && r[3] > 0;
 liveFull.sort((a, b) => Number(isPeer(b)) - Number(isPeer(a)) || b[3] - a[3]);
 const dictLines = [`C${cats.join('|')}`, `H${chains.join('|')}`, `W${snapshot.watchlist.join('|')}`];
 const preLine = (r: PreFull): string => `P${r[0]}|${r[1]}|${r[2]}|${r[3]}|${blank(r[4])}|${blank(r[5])}|${r[6].join(',')}`;
-const liveLine = (r: LiveFull): string => `L${r[0]}|${blank(r[1])}|${r[2]}|${r[3]}|${blank(r[4])}`;
+const liveLine = (r: LiveFull): string => `L${r[0]}|${blank(r[1])}|${r[2]}|${r[3]}|${blank(r[4])}|${blank(r[5])}`;
 // First pass with every pre-token record whole, so the shared rule itself - not a
 // second copy of it here - decides which records the board needs in full, and names
 // the rule that screens each other record out.
@@ -186,7 +193,9 @@ for (const name of shots) {
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
 
 const watchlistRows = board.filter((r: { watchlist: boolean }) => r.watchlist).length;
+const info = RadarModel.analyse(inputs);
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows ranked (${watchlistRows} watchlist, ${board.length - watchlistRows} early)\n` +
+    `token radar: size curve over ${info.pts.length} peers: slope ${info.fit.slope.toFixed(5)}, $${Math.round(info.anchor100).toLocaleString('en-US')} at $100M TVL; held-out median error - leave-one-out: curve ${info.looCurve.toFixed(2)}x vs category model ${info.looIncumbent.toFixed(2)}x; time split (${info.splitTrain} before ${info.splitDate}, ${info.splitTest} after): curve ${info.tsCurve.toFixed(2)}x vs category model ${info.tsIncumbent.toFixed(2)}x\n` +
     `token radar: wrote board.json, dashboard/ (with generated b-inputs.js and e-inputs-rest.js), screenshots/ (${shots.length} images) and dossier.json under ${out}\n`,
 );

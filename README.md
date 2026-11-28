@@ -27,27 +27,34 @@ special-cased.
   ranked — not re-derived, since the list was also drawn with fields the snapshot does
   not carry. The 141 protocols the rule screens out are accounted for on the page by
   the first rule that caught each, and their slugs ship in the inputs.
-- **Multiple.** Each category's traded protocols contribute a market-cap / TVL ratio. The
-  board uses the category median, shrunk toward the global median by the peer count —
-  `(n × category median + 6 × global median) / (n + 6)` — with ratios winsorised to
-  [0.02, 4] so one outlier cannot carry a category.
-- **Adjustments.** The multiple is applied to TVL, then adjusted by seven-day momentum
-  (clamped to ±30%, worth at most ±15%) and by the months tracked with no token (up to
-  +25% at three years).
-- **Bands and confidence.** Each row carries a peer band (the category's Q1–Q3 ratios, or
-  the global quartiles when the category has fewer than four peers) and a confidence grade
-  from the peer count, so a reader can see how much of a rank is evidence.
+- **Size curve.** The 128 traded protocols with a usable market cap are the peers. The
+  model is a single curve fitted to them: a Theil–Sen fit of log market cap on log TVL
+  (the median pairwise slope, then the median residual intercept) — on this snapshot,
+  about $16.8M × (TVL / $100M)^0.555. A constant market-cap/TVL multiple cannot hold
+  across sizes: ten times the TVL is worth about 3.6 times as much, not ten times, so
+  each row's multiple is the curve's value at its own TVL divided by that TVL.
+- **Adjustments.** The curve value is adjusted by seven-day momentum (clamped to ±30%,
+  worth at most ±15%) and by the months tracked with no token (up to +25% at three
+  years).
+- **Validation.** The curve replaced a category-median multiple model on held-out
+  evidence, and the checks ship with the entry (`dashboard/c-validate.js`, attached to
+  the same shared model): leave-one-out over all 128 peers — median error 3.51× for the
+  curve against 5.20× for the category model; and a time split (fit on the 63 peers
+  listed before 2024-12-19, tested on the 32 listed later) — 2.86× against 5.10×. Both
+  checks predict recorded market caps in this one snapshot; launch prices are not
+  observable, so they compare models, not prophecies. Each row's range is the central
+  half of the curve's leave-one-out prediction ratios, and its confidence grade counts
+  the traded peers of comparable size (TVL within ×1.5).
 
 ## The dashboard
 
 `dashboard/` is a static page (no framework, no network): a sortable, filterable board
 (search, category, confidence, minimum TVL, watchlist-only — the filtered view keeps the
 original ranks and labels itself "Snapshot watchlist · 40 of 201"), a detail view per
-protocol with the model's working for that row — the peers behind its multiple, named
-when there are few enough to name, the shrinkage arithmetic, and a sensitivity figure
-with the largest peer removed from both the category and the global pool — its farm
-plan, and a second view listing the 416 token-recorded protocols the model reads its
-ratios from, the 128 of them that supplied a peer ratio marked as peers.
+protocol with the model's working for that row — the curve arithmetic at its TVL, the
+traded peers of its category named as context, the nearest peers by size, and the
+held-out range — its farm plan, and a second view listing the 416 token-recorded
+protocols, the 128 the curve is fitted to marked as peers.
 
 Every farm plan has the same six steps: verify the route in (the plan stops there,
 with $0 committed, if the product is not live or the route is unclear), the category's
@@ -57,11 +64,12 @@ skip rules. The wording is generated per category archetype — a payments netwo
 told to route payments, never to bridge — with the protocol's name, chains, size tier
 and tracked-since date filled in from the snapshot.
 
-The model itself lives in `dashboard/a-model.js`, one file that this program (Node) and
-the page both load, with farm plans in `dashboard/z-farms.js` and the input parsing in
-`dashboard/y-parse.js`. `main.ts` projects the snapshot into two compact input texts
-(generated at run time): `dashboard/b-inputs.js` — dictionaries, the watchlist, every
-ranked record and every peer record — and `dashboard/e-inputs-rest.js` — the remaining
+The model itself lives in `dashboard/a-model.js` with the validation checks in
+`dashboard/c-validate.js`, the farm plans in `dashboard/z-farms.js` and the input
+parsing in `dashboard/y-parse.js` — the same files this program (Node) and the page
+both load. `main.ts` projects the snapshot into two compact input texts (generated at
+run time): `dashboard/b-inputs.js` — dictionaries, the watchlist, every ranked record
+and every peer record — and `dashboard/e-inputs-rest.js` — the remaining
 token-recorded protocols and the screened-out slugs. The page parses those same bytes
 and computes its own board from them. The values on the page are never copied from
 `board.json`; the page exposes its computed rows as `window.RADAR_BOARD` so the two can

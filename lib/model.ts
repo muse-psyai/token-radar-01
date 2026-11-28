@@ -1,6 +1,6 @@
 // Types and gate checks for the token launch radar.
 //
-// The model itself - eligibility, peer multiples, values, farm plans - lives in
+// The model itself - eligibility, the size curve, values, farm plans - lives in
 // dashboard/a-model.js, one file shared by this program and the dashboard page, so the
 // values the page shows are computed by the same code that writes board.json. This
 // file keeps the snapshot's shape, the board row's shape, and the check that a built
