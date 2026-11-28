@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-in">
+    <div>
+      <h1>Token Launch Radar</h1>
+      <p class="tagline">Protocols that record no token yet, ranked by what a launch would be worth if their record stayed as it is.</p>
+    </div>
+    <div class="stamp" id="stamp"></div>
+  </div>
+</header>
+
+<section class="model-strip" id="model-strip"></section>
+
+<main>
+  <section id="board-view">
+    <div class="controls">
+      <label>Search <input type="text" id="q" placeholder="Protocol name"></label>
+      <label>Category <select id="cat"></select></label>
+      <label>Min. TVL
+        <select id="min-tvl">
+          <option value="0">Any</option>
+          <option value="10000000">$10M</option>
+          <option value="50000000">$50M (watchlist floor)</option>
+          <option value="100000000">$100M</option>
+          <option value="500000000">$500M</option>
+        </select>
+      </label>
+      <label>Sort by
+        <select id="sort">
+          <option value="rank">Implied value (rank)</option>
+          <option value="tvl">TVL</option>
+          <option value="change">7d change</option>
+          <option value="multiple">Category multiple</option>
+          <option value="name">Name A-Z</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="wl-only"> Watchlist only</label>
+      <span class="count" id="count"></span>
+    </div>
+    <table id="board">
+      <thead>
+        <tr>
+          <th class="num">#</th><th>Protocol</th><th>Category</th>
+          <th class="num">TVL</th><th class="num">7d</th>
+          <th class="num">Multiple</th><th class="num">Implied value</th><th>Confidence</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="hint">Select any row for the protocol's detail view: the model's working and its farm plan.</p>
+  </section>
+
+  <section id="detail-view" hidden>
+    <button id="back" type="button">&larr; Back to the board</button>
+    <div id="detail"></div>
+  </section>
+
+  <section class="method">
+    <h2>How the value is derived</h2>
+    <p>Every protocol that records no token is valued the same way, from the snapshot's own figures only.
+    Its category's traded protocols give a market-cap / TVL ratio each; the board uses the category median,
+    shrunk toward the global median by the peer count so a thin category cannot run away, with ratios
+    winsorised to [0.02, 4]. That multiple is applied to the protocol's TVL, then adjusted by its seven-day
+    momentum (clamped, worth at most &plusmn;15%) and by its tokenless track record (up to +25% at three
+    years). The detail view shows the peer band - the category's first and third quartile ratios applied the
+    same way - and a confidence grade from the peer count. A wrapped, staked or bridged product of a token
+    that already trades, an exchange balance and a later version of a listed protocol are kept off the board
+    at any size. An implied value is the entry's own claim about a launch that may never happen; it is not a
+    prediction, and it is not financial advice.</p>
+  </section>
+</main>
+
+<footer>Built from one sealed DefiLlama snapshot; the page reads no network. Farm plans are starting points - verify each protocol's official channels before depositing.</footer>
+
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
