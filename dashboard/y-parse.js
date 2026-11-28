@@ -5,10 +5,10 @@
 // The texts are delimited, one record per line, fields split on '|':
 //   A<as_of>|<floor_usd>|<screened-out count>  C<category>|...  H<chain>|...
 //   W<watchlist slug>|...
-//   P<slug>|<name>|<category index>|<tvl>|<change_7d>|<listed YYYYMMDD>|<chain indexes>
-//   L<name>|<symbol>|<category index>|<tvl>|<market cap>|<listed day>
-//   (a listed day is base36 days since 2020-01-01; the model's time-split
-//   check needs the peers' listing dates, the board itself does not)
+//   P<slug>|<name>|<category index>|<tvl>|<change x 10^4>|<listed day>|<chain indexes>
+//   L<name>|<symbol>|<category index>|<tvl>|<market cap>|<listed day>|<change x 10^4>
+//   (a listed day is base36 days since 2020-01-01; the validation checks need
+//   the peers' listing dates and seven-day changes, the board itself does not)
 //   X<exclusion reason>|<slug>|...  (the screened-out protocols, grouped by
 //   the first rule that excluded them, so the count can be checked)
 // b-inputs.js carries the header, dictionaries, watchlist, every ranked record
@@ -16,9 +16,6 @@
 const RadarInputs = (() => {
   function parseInputs(coreText, restText) {
     const inputs = { as_of: null, floor_usd: 0, screened_count: 0, cats: [], chains: [], watchlist: [], pre: [], live: [], excluded: [] };
-    const num = (s) => (s === '' ? null : Number(s));
-    const day = (s) => (s === '' ? null : s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8));
-    const day36 = (s) => (s === '' || s === undefined ? null : new Date(Date.UTC(2020, 0, 1) + parseInt(s, 36) * 86400000).toISOString().slice(0, 10));
     for (const text of [coreText, restText || '']) {
       for (const line of text.split('\n')) {
         if (line === '') continue;
@@ -28,8 +25,8 @@ const RadarInputs = (() => {
           case 'C': inputs.cats = f; break;
           case 'H': inputs.chains = f; break;
           case 'W': inputs.watchlist = f; break;
-          case 'P': inputs.pre.push([f[0], f[1], Number(f[2]), Number(f[3]), num(f[4]), day(f[5]), f[6] === '' ? [] : f[6].split(',').map(Number)]); break;
-          case 'L': inputs.live.push([f[0], f[1] === '' ? null : f[1], Number(f[2]), Number(f[3]), num(f[4]), day36(f[5])]); break;
+          case 'P': inputs.pre.push([f[0], f[1], Number(f[2]), Number(f[3]), f[4] === '' ? null : Number(f[4]), (f[5] === '' || f[5] === undefined ? null : new Date(Date.UTC(2020, 0, 1) + parseInt(f[5], 36) * 86400000).toISOString().slice(0, 10)), f[6] === '' ? [] : f[6].split(',').map(Number)]); break;
+          case 'L': inputs.live.push([f[0], f[1] === '' ? null : f[1], Number(f[2]), Number(f[3]), f[4] === '' ? null : Number(f[4]), (f[5] === '' || f[5] === undefined ? null : new Date(Date.UTC(2020, 0, 1) + parseInt(f[5], 36) * 86400000).toISOString().slice(0, 10)), f[6] === '' ? null : Number(f[6])]); break;
           case 'X': inputs.excluded.push({ reason: f[0], slugs: f.slice(1) }); break;
         }
       }
@@ -39,12 +36,12 @@ const RadarInputs = (() => {
 
   function expandPre(inputs, rec) {
     return { slug: rec[0], name: rec[1], category: rec[2] < 0 ? null : inputs.cats[rec[2]],
-      chains: rec[6].map((i) => inputs.chains[i]), tvl_usd: rec[3], change_7d: rec[4],
+      chains: rec[6].map((i) => inputs.chains[i]), tvl_usd: rec[3], change_7d: rec[4] === null ? null : rec[4] / 10000,
       mcap_usd: null, listed_at: rec[5], gecko_id: null, symbol: null };
   }
   function expandLive(inputs, rec) {
     return { slug: null, name: rec[0], symbol: rec[1], category: rec[2] < 0 ? null : inputs.cats[rec[2]],
-      chains: [], tvl_usd: rec[3], change_7d: null, mcap_usd: rec[4], listed_at: rec[5], gecko_id: null };
+      chains: [], tvl_usd: rec[3], change_7d: rec[6] === null ? null : rec[6] / 10000, mcap_usd: rec[4], listed_at: rec[5], gecko_id: null };
   }
 
   // The token-recorded protocols, for the page's second view: what the

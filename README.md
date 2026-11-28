@@ -38,29 +38,36 @@ special-cased.
   years).
 - **Validation.** The curve replaced a category-median multiple model on held-out
   evidence, and the checks ship with the entry (`dashboard/c-validate.js`, attached to
-  the same shared model): leave-one-out over all 128 peers — median error 3.51× for the
-  curve against 5.20× for the category model; and a time split (fit on the 63 peers
-  listed before 2024-12-19, tested on the 32 listed later) — 2.86× against 5.10×. Both
+  the same shared model), scoring the full board formula — curve, momentum and
+  maturity together: leave-one-out over all 128 peers — median error 3.48× for the
+  curve against 5.15× for the category model; and a time split (fit on the 63 peers
+  listed before 2024-12-19, tested on the 32 listed later) — 2.83× against 4.91×.
+  (The curve alone, before the two adjustments, scores 3.51× and 2.86×.) Both
   checks predict recorded market caps in this one snapshot; launch prices are not
   observable, so they compare models, not prophecies. Each row's range is the central
-  half of the curve's leave-one-out prediction ratios, and its confidence grade counts
-  the traded peers of comparable size (TVL within ×1.5).
+  half of the full formula's leave-one-out prediction ratios, and its peer-density
+  grade counts the traded peers of comparable size (TVL within ×1.5) — a count of
+  local evidence, not an accuracy grade.
 
 ## The dashboard
 
 `dashboard/` is a static page (no framework, no network): a sortable, filterable board
-(search, category, confidence, minimum TVL, watchlist-only — the filtered view keeps the
+(search, category, peer density, minimum TVL, watchlist-only — the filtered view keeps the
 original ranks and labels itself "Snapshot watchlist · 40 of 201"), a detail view per
 protocol with the model's working for that row — the curve arithmetic at its TVL, the
 traded peers of its category named as context, the nearest peers by size, and the
 held-out range — its farm plan, and a second view listing the 416 token-recorded
 protocols, the 128 the curve is fitted to marked as peers.
 
-Every farm plan has the same six steps: verify the route in (the plan stops there,
-with $0 committed, if the product is not live or the route is unclear), the category's
-deposit action with the stake named as committed capital rather than a cost, the usage
-loop, a budget capping non-recoverable costs, the dated log to keep, and the exit and
-skip rules. The wording is generated per category archetype — a payments network is
+Every farm plan has the same six steps: verify the route in (three confirmations —
+the product live, the asset it takes, the withdrawal terms — and the plan stops
+there, with $0 committed, if any cannot be confirmed in about 10 minutes), the
+category's deposit action with the stake named as committed capital rather than a
+cost, the usage loop, a plan block (capital, the cap on non-recoverable costs, the
+horizon, the exit trigger), the dated log of the farm's own costs and exposure to
+keep, and the exit and skip rules. No step promises that an action counts toward a
+launch: no reward terms are published for these protocols, so the plans describe
+the genuine use only. The wording is generated per category archetype — a payments network is
 told to route payments, never to bridge — with the protocol's name, chains, size tier
 and tracked-since date filled in from the snapshot.
 

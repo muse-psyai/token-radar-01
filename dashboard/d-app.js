@@ -4,14 +4,13 @@
 // program runs - and window.RADAR_BOARD exposes the rows it computed, for
 // checking against the program's board.json. No network.
 
-const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT);
-const info = RadarModel.analyse(inputs);
-const rows = RadarModel.buildBoard(inputs);
-const live = RadarInputs.liveRows(inputs);
+const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT),
+  info = RadarModel.analyse(inputs),
+  rows = RadarModel.buildBoard(inputs),
+  live = RadarInputs.liveRows(inputs),
+  state = { q: '', cat: 'all', conf: 'all', minTvl: 0, wlOnly: false, sort: 'rank', dir: 1, lq: '' },
+  $ = (n) => document.querySelector(`[data-el="${n}"]`);
 window.RADAR_BOARD = rows;
-
-const state = { q: '', cat: 'all', conf: 'all', minTvl: 0, wlOnly: false, sort: 'rank', dir: 1, lq: '' };
-const $ = (n) => document.querySelector(`[data-el="${n}"]`);
 
 function money(v) {
   if (v === null || v === undefined) return '<span class="muted">not recorded</span>';
@@ -19,12 +18,6 @@ function money(v) {
   if (v >= 1e6) return `$${(v / 1e6).toFixed(1)}M`;
   if (v >= 1e3) return `$${(v / 1e3).toFixed(1)}K`;
   return `$${v}`;
-}
-
-function pct(v) {
-  if (v === null || v === undefined) return '<span class="muted">-</span>';
-  const cls = v >= 0 ? 'pos' : 'neg';
-  return `<span class="${cls}">${v >= 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
 }
 
 function esc(s) {
@@ -39,28 +32,9 @@ function visible() {
     (!state.wlOnly || r.watchlist) &&
     (state.q === '' || r.name.toLowerCase().includes(state.q)),
   );
-  const by = {
-    rank: (a, b) => a.rank - b.rank,
-    tvl: (a, b) => b.tvl_usd - a.tvl_usd,
-    change: (a, b) => (b.change_7d ?? -Infinity) - (a.change_7d ?? -Infinity),
-    multiple: (a, b) => b.multiple - a.multiple,
-    name: (a, b) => a.name.localeCompare(b.name),
-  }[state.sort];
+  const by = { rank: (a, b) => a.rank - b.rank, tvl: (a, b) => b.tvl_usd - a.tvl_usd, change: (a, b) => (b.change_7d ?? -Infinity) - (a.change_7d ?? -Infinity), multiple: (a, b) => b.multiple - a.multiple, name: (a, b) => a.name.localeCompare(b.name) }[state.sort];
   const sorted = out.sort(by);
   return state.dir === 1 ? sorted : sorted.reverse();
-}
-
-function markHeaders() {
-  for (const th of document.querySelectorAll('th.sortable')) {
-    const arrow = th.querySelector('.arrow');
-    if (arrow) arrow.remove();
-    if (th.dataset.sort === state.sort) {
-      const s = document.createElement('span');
-      s.className = 'arrow';
-      s.textContent = state.dir === 1 ? ' ▾' : ' ▴';
-      th.appendChild(s);
-    }
-  }
 }
 
 function renderBoard() {
@@ -79,7 +53,7 @@ function renderBoard() {
 <td class="name">${esc(r.name)}${r.watchlist ? '<span class="wl">WATCHLIST</span>' : ''}</td>
 <td>${esc(r.category ?? 'Uncategorised')}</td>
 <td class="num">${money(r.tvl_usd)}</td>
-<td class="num">${pct(r.change_7d)}</td>
+<td class="num">${r.change_7d === null ? '<span class="muted">-</span>' : `<span class="${r.change_7d >= 0 ? 'pos' : 'neg'}">${r.change_7d >= 0 ? '+' : ''}${r.change_7d.toFixed(1)}%</span>`}</td>
 <td class="num">${r.multiple.toFixed(2)}x</td>
 <td class="num value">${money(r.implied_value_usd)}</td>
 <td><span class="conf ${r.confidence}">${r.confidence}</span></td>
@@ -87,7 +61,16 @@ function renderBoard() {
   for (const tr of document.querySelectorAll('[data-el="rows"] tr')) {
     tr.addEventListener('click', () => showDetail(tr.dataset.slug));
   }
-  markHeaders();
+  for (const th of document.querySelectorAll('th.sortable')) {
+    const arrow = th.querySelector('.arrow');
+    if (arrow) arrow.remove();
+    if (th.dataset.sort === state.sort) {
+      const s = document.createElement('span');
+      s.className = 'arrow';
+      s.textContent = state.dir === 1 ? ' ▾' : ' ▴';
+      th.appendChild(s);
+    }
+  }
 }
 
 function renderLive() {
@@ -104,14 +87,30 @@ function renderLive() {
 </tr>`).join('');
 }
 
-function showLive() { show('live-view'); }
-
-function bandPos(r) {
-  const span = r.band_high_usd - r.band_low_usd;
-  if (!(span > 0)) return 50;
-  const p = ((r.implied_value_usd - r.band_low_usd) / span) * 100;
-  return Math.max(0, Math.min(100, p)).toFixed(1);
+// Detail-view context: the category's traded peers, and the nearest in size.
+function categoryPeers(category) {
+  return RadarModel.peerPoints(inputs).filter((p) => p.category === category)
+    .map((p) => ({ name: p.name, tvl: p.tvl, mcap: p.mcap, ratio: p.mcap / p.tvl }))
+    .sort((a, b) => a.ratio - b.ratio);
 }
+function nearestPeers(tvl, k) {
+  return RadarModel.peerPoints(inputs)
+    .map((p) => ({ name: p.name, tvl: p.tvl, mcap: p.mcap, ratio: p.mcap / p.tvl, d: Math.abs(Math.log(p.tvl / tvl)) }))
+    .sort((a, b) => a.d - b.d).slice(0, k);
+}
+
+// One row's value range when the curve is refitted without each peer in
+// turn: how much of a value a single peer can carry.
+RadarModel.deletionRange = (inputs, tvl, factors) => {
+  const pts = RadarModel.peerPoints(inputs);
+  let min = Infinity, max = 0;
+  for (const p of pts) {
+    const v = RadarModel.curveAt(RadarModel.fitCurve(pts.filter((q) => q !== p)), tvl) * factors;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return { min, max };
+};
 
 function workedHtml(r) {
   const mom = RadarModel.momentumFactor(r.change_7d);
@@ -119,7 +118,7 @@ function workedHtml(r) {
   const fit = info.fit;
   const curve = info.anchor100 * Math.pow(r.tvl_usd / 100000000, fit.slope);
   const cat = esc(r.category ?? 'uncategorised');
-  const catPeers = RadarModel.categoryPeers(inputs, r.category);
+  const catPeers = categoryPeers(r.category);
   let contextLine;
   if (catPeers.length === 0) {
     contextLine = `No traded protocol in the ${cat} category has a usable market cap in the snapshot, so no category evidence stands behind this row at all - the curve, fitted across every category, is the whole of it.`;
@@ -132,15 +131,18 @@ function workedHtml(r) {
     const med = catPeers[Math.floor(catPeers.length / 2)].ratio;
     contextLine = `For context, the ${cat} category has ${catPeers.length} traded peers, median ratio ${med.toFixed(2)}x. The curve does not use that median: it asks what a protocol of this TVL is worth across all ${info.pts.length} peers, because a multiple observed at one size does not survive unchanged at another.`;
   }
-  const near = RadarModel.nearestPeers(inputs, r.tvl_usd, 3)
+  const near = nearestPeers(r.tvl_usd, 3)
     .map((p) => `${esc(p.name)} (TVL ${money(p.tvl)}, cap ${money(p.mcap)})`).join(', ');
+  const del = RadarModel.deletionRange(inputs, r.tvl_usd, mom * mat);
   return `
 <h3>How this value is derived</h3>
 <p>The model is one size curve over all ${info.pts.length} traded peers - a Theil-Sen fit of log market cap on log TVL (median pairwise slope ${fit.slope.toFixed(3)}), worth ${money(info.anchor100)} at $100M of TVL. Ten times the TVL multiplies the value by about ${Math.pow(10, fit.slope).toFixed(1)}x, not ten times, so the multiple shrinks as size grows: at this row's TVL it is ${r.multiple.toFixed(2)}x.</p>
 <p class="work-line">Curve: ${money(info.anchor100)} x (TVL ${money(r.tvl_usd)} / $100M)^${fit.slope.toFixed(3)} = ${money(Math.round(curve))}.</p>
 <p class="work-line">Value: curve ${money(Math.round(curve))} x momentum ${mom.toFixed(3)} x maturity ${mat.toFixed(3)} = ${money(r.implied_value_usd)}.</p>
+<p class="work-line">Tested whole - curve, momentum and maturity together, each peer predicted from a fit made without it - this formula's leave-one-out median error is ${info.looFullCurve.toFixed(2)}x, against ${info.looFullInc.toFixed(2)}x for the category-multiple model it replaced; on the ${info.splitTest} peers listed on or after ${esc(info.splitDate)} it is ${info.tsFullCurve.toFixed(2)}x against ${info.tsFullInc.toFixed(2)}x.</p>
 <p>${contextLine}</p>
-<p>Nearest peers by size: ${near}. The range above is the central half of the curve's leave-one-out prediction ratios on the peers (${info.bandQ1.toFixed(2)}x to ${info.bandQ3.toFixed(2)}x of the actual caps) - half of the held-out predictions landed inside it. Confidence is ${r.confidence}: it counts the traded peers of comparable size (${r.peers} within x1.5 of this TVL), not the protocol itself.</p>`;
+<p>Nearest peers by size: ${near}. The range above applies the central half of the full formula's leave-one-out ratios: half of the peers' actual caps ran from ${info.bandQ1.toFixed(2)}x to ${info.bandQ3.toFixed(2)}x of their predictions. Peer density is ${r.confidence} - ${r.peers} traded peers sit within x1.5 of this TVL. The grade counts local evidence for the curve, not accuracy: on this snapshot the densest group is not the most accurate one.</p>
+<p class="work-note">Refitting the curve without each peer in turn puts this value between ${money(Math.round(del.min))} and ${money(Math.round(del.max))} - no single peer carries it, and that spread is far narrower than the held-out range above: a rank can be sturdier than the dollar figure on it.</p>`;
 }
 
 function showDetail(slug) {
@@ -160,7 +162,7 @@ function showDetail(slug) {
 <div class="fact"><b>${months}</b><span>Months tracked, no token</span></div>
 </div>
 <div class="bandbar">
-<div class="bb-track"><span class="bb-marker" style="left:${bandPos(r)}%"></span></div>
+<div class="bb-track"><span class="bb-marker" style="left:${(r.band_high_usd - r.band_low_usd) > 0 ? Math.max(0, Math.min(100, ((r.implied_value_usd - r.band_low_usd) / (r.band_high_usd - r.band_low_usd)) * 100)).toFixed(1) : 50}%"></span></div>
 <div class="bb-labels"><span>Held-out low ${money(r.band_low_usd)}</span><b>Implied ${money(r.implied_value_usd)}</b><span>Held-out high ${money(r.band_high_usd)}</span></div>
 </div>
 ${workedHtml(r)}
@@ -177,8 +179,6 @@ function show(view) {
   for (const v of ['board-view', 'detail-view', 'live-view']) $(v).hidden = v !== view;
   if (view !== 'board-view') window.scrollTo(0, 0);
 }
-function showBoard() { show('board-view'); }
-
 function init() {
   $('stamp').innerHTML = `Snapshot ${esc(inputs.as_of)}<br>${inputs.pre.length + inputs.live.length + inputs.screened_count} protocols scanned`;
   const wl = rows.filter((r) => r.watchlist).length;
@@ -190,13 +190,14 @@ function init() {
 <div class="stat"><b>${money(total)}</b><span>combined implied value</span></div>
 <div class="stat"><b>${money(rows[0].implied_value_usd)}</b><span>top of the board: ${esc(rows[0].name)}</span></div>
 <button class="stat statbtn" data-el="stat-live" type="button"><b>${live.length}</b><span>protocols with a token recorded - the size curve is fitted to ${peerCount} of them - open the list</span></button>`;
-  $('stat-live').addEventListener('click', showLive);
+  $('stat-live').addEventListener('click', () => show('live-view'));
   const aboveFloor = rows.filter((r) => !r.watchlist && r.tvl_usd >= inputs.floor_usd).length;
   const belowFloor = rows.length - wl - aboveFloor;
   $('subline').textContent = `The snapshot records ${inputs.pre.length + inputs.screened_count} protocols with no token: ${rows.length} are ranked above - the ${wl} watchlist members, ${aboveFloor} more at or above the $${(inputs.floor_usd / 1e6).toFixed(0)}M watchlist floor, and ${belowFloor} below it - and ${inputs.screened_count} are screened out by the radar's eligibility rule. The ${live.length} token-recorded protocols are not ranked; the model fits its size curve to the ${peerCount} of them whose market cap is recorded.`;
   $('validation').innerHTML = `
-<p class="work-line">Leave-one-out: each of the ${info.pts.length} peers predicted from a fit made without it - median error ${info.looCurve.toFixed(2)}x for the size curve, ${info.looIncumbent.toFixed(2)}x for the previous category-multiple model.</p>
-<p class="work-line">Time split: fit on the ${info.splitTrain} peers listed before ${esc(info.splitDate)}, tested on the ${info.splitTest} listed later - median error ${info.tsCurve.toFixed(2)}x for the curve, ${info.tsIncumbent.toFixed(2)}x for the category model.</p>`;
+<p class="work-line">Leave-one-out, full board formula: each of the ${info.pts.length} peers predicted from a fit made without it, with its own momentum and maturity applied - median error ${info.looFullCurve.toFixed(2)}x for the size curve, ${info.looFullInc.toFixed(2)}x for the previous category-multiple model. The curve alone, before the two adjustments: ${info.looCurve.toFixed(2)}x.</p>
+<p class="work-line">Time split, full formula: fit on the ${info.splitTrain} peers listed before ${esc(info.splitDate)}, tested on the ${info.splitTest} listed later - median error ${info.tsFullCurve.toFixed(2)}x for the curve, ${info.tsFullInc.toFixed(2)}x for the category model.</p>
+<p class="work-line">Calibration: a range set only from the ${info.splitTrain} earlier peers' leave-one-out ratios (${info.calibQ1.toFixed(2)}x to ${info.calibQ3.toFixed(2)}x) covers ${info.calibCover} of the ${info.splitTest} later caps, with ${info.calibBelow} below and ${info.calibAbove} above.</p>`;
   $('screened').textContent = inputs.excluded.length === 0 ? '' :
     `Screened out, by the first rule that caught each: ${inputs.excluded.map((g) => `${g.reason} - ${g.slugs.length}`).join('; ')}. Their slugs ship in the inputs (e-inputs-rest.js), so this accounting can be checked line by line.`;
   const cats = [...new Set(rows.map((r) => r.category ?? 'Uncategorised'))].sort();
@@ -216,8 +217,8 @@ function init() {
       renderBoard();
     });
   }
-  $('back').addEventListener('click', showBoard);
-  $('live-back').addEventListener('click', showBoard);
+  $('back').addEventListener('click', () => show('board-view'));
+  $('live-back').addEventListener('click', () => show('board-view'));
   renderBoard();
   renderLive();
 }

@@ -8,7 +8,9 @@
 //   3 use    - the archetype's usage loop: what to actually do, how often
 //   4 budget - the cap on non-recoverable costs (fees, spreads, interest) and
 //      the active time the plan expects, over at least 8 weeks
-//   5 record - the dated log that is the wallet's proof of a steady history
+//   5 record - the dated log of the farm's own costs and exposure; no reward
+//      terms are published for these protocols, so no step promises that an
+//      action counts toward a launch - plans describe the genuine use only
 //   6 exit   - when to stop adding, when to withdraw, and the claim rule for
 //      the week a launch is officially announced
 // The protocol's own name, chains, size tier and tracked-since date are filled
@@ -28,55 +30,42 @@
     if (tvlUsd >= 20000000) return '$60';
     return '$40';
   }
-  function chainPhrase(chains) {
-    if (chains.length === 0) return 'its main chain';
-    if (chains.length === 1) return chains[0];
-    return chains.slice(0, 3).join(', ');
-  }
-  function monthYear(day) {
-    if (day === null) return null;
-    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    const m = Number(day.slice(5, 7));
-    if (!(m >= 1 && m <= 12)) return null;
-    return months[m - 1] + ' ' + day.slice(0, 4);
-  }
-
   function farmSteps(p) {
     const stake = stakeTier(p.tvl_usd);
-    const chains = chainPhrase(p.chains);
-    const since = monthYear(p.listed_at);
+    const chains = p.chains.length === 0 ? 'its main chain' : p.chains.length === 1 ? p.chains[0] : p.chains.slice(0, 3).join(', ');
+    const since = p.listed_at === null ? null : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][Number(p.listed_at.slice(5, 7)) - 1] + ' ' + p.listed_at.slice(0, 4);
     const name = p.name;
-    const verify = 'Verify the route before any money moves: open ' + name + "'s official app from its DefiLlama listing - never a search-result link - and confirm the product below is live on " + chains + ' and which asset it takes. If it is not live, or the route in is unclear, stop here with $0 committed (about 10 active minutes).'
+    const verify = 'Verify the route before any money moves: open ' + name + "'s official app from its DefiLlama listing - never a search-result link - and confirm three things: the product below is live on " + chains + ', which asset it takes, and how withdrawals work (any lockup or redemption terms). If you cannot confirm all three in about 10 minutes, stop here with $0 committed.'
       + (since === null ? '' : ' DefiLlama has tracked it since ' + since + '; judge it by that record, not by social posts.');
-    const budget = 'Budget the whole farm before starting: keep non-recoverable costs - network fees, spreads, interest - under ' + feeCap(p.tvl_usd) + ' in total; the stake above is committed capital, not a cost. Expect about 20 active minutes a week across at least 8 weeks; if a plan needs daily attention at this size, shrink the stake, not the schedule.';
-    const record = 'Keep a dated log of every deposit, fee and point balance in ' + name + '; launch allocations reward wallets with a long, steady record, and the log is your proof (5 minutes a week).';
+    const budget = 'Plan block, set before starting: capital ' + stake + ' committed (withdrawable, not a cost); non-recoverable costs - network fees, spreads, interest - capped at ' + feeCap(p.tvl_usd) + ' in total; active time as the use step above sets out; horizon at least 8 weeks; exit trigger - ' + name + "'s TVL halves, the product winds down, or a token is officially ruled out (the exit step spells each out). If a plan needs daily attention at this size, shrink the stake, not the schedule.";
+    const record = 'Keep a dated log of every deposit, withdrawal, fee and balance in ' + name + ' - your own record of what the farm cost and what it exposed you to (5 minutes a week). No reward terms are published for ' + name + ': if a launch ever happens, this log is evidence of use, but nothing in it is owed to you.';
     const exit = 'Exit and skip rules: if ' + name + "'s TVL halves from here, stop adding and only hold; if the product is wound down or a token programme is officially ruled out, withdraw at the next monthly review; if a token and a claim process are officially announced, follow only the official claim page within the first week.";
     let commit, use;
     switch (p.category) {
       case 'Lending':
-        commit = 'Supply ' + stake + ' of a major stablecoin or ETH as collateral in ' + name + "'s largest market; supplying is the activity a launch counts first, and the capital is committed, not spent (one transaction, network fees only).";
+        commit = 'Supply ' + stake + ' of a major stablecoin or ETH as collateral in ' + name + "'s largest market; the capital is committed, not spent (one transaction, network fees only).";
         use = 'Borrow against the collateral, about 20-30% of its value, and repay after a few days; one full borrow-repay cycle shows real use and costs only the interest for those days (about 15 minutes a week).';
         break;
       case 'Dexs':
         commit = 'Make your first swaps in ' + name + ' with ' + stake + ' of working capital, trading both directions so the volume is real activity, not wash size; the capital turns over rather than sitting (swap fees plus network costs).';
-        use = 'Add a small liquidity position if ' + name + ' offers pools, or keep a resting order open if it is an order book; liquidity held for weeks is what launches reward most (about 20 minutes to set up, then weekly checks).';
+        use = 'Add a small liquidity position if ' + name + ' offers pools, or keep a resting order open if it is an order book; liquidity held for weeks, not minutes, is the genuine version of this activity (about 20 minutes to set up, then weekly checks).';
         break;
       case 'Derivatives':
         commit = 'Post ' + stake + ' as margin in ' + name + ' and open a modest position in its most liquid market; the margin is committed, not spent, and the size stays small enough that liquidation is not a weekly worry (one or two transactions).';
-        use = 'Trade both directions over the weeks, closing and reopening rather than holding one stale position; a launch counts accounts with a steady, two-sided history (about 20 minutes a week, trading fees apply).';
+        use = 'Trade both directions over the weeks, closing and reopening rather than holding one stale position; so its history is steady and two-sided - the natural record of real trading (about 20 minutes a week, trading fees apply).';
         break;
       case 'Risk Curators':
         commit = 'Deposit ' + stake + ' into ' + name + '\u2019s main curated vault on ' + chains + '; the capital is committed, not spent - the curator allocates it across lending markets from there (one transaction, network fees only).';
-        use = 'Read the vault\u2019s allocation and risk notes before adding more - which markets the curator uses, and the largest share - and stay through its rebalances; that staying is what a launch counts (about 15 minutes).';
+        use = 'Read the vault\u2019s allocation and risk notes before adding more - which markets the curator uses, and the largest share - and stay through its rebalances rather than dipping in and out - the behaviour this product is built around (about 15 minutes).';
         break;
       case 'Onchain Capital Allocator':
         commit = 'Allocate ' + stake + ' to ' + name + '\u2019s main strategy vault on ' + chains + '; the capital is committed, not spent, and the allocator moves it between venues from there (one transaction, network fees only).';
-        use = 'Check the strategy\u2019s performance and drawdowns monthly against simply holding the asset; allocators reward capital that stayed allocated, not capital that chased one good month (about 10 minutes a month).';
+        use = 'Check the strategy\u2019s performance and drawdowns monthly against simply holding the asset; judge it the way the allocator does: capital that stayed allocated, not capital that chased one good month (about 10 minutes a month).';
         break;
       case 'Yield':
       case 'Yield Aggregator':
         commit = 'Deposit ' + stake + ' into ' + name + '\u2019s main yield vault on ' + chains + ' and hold the receipt token; the capital is committed, not spent (one transaction, network fees only).';
-        use = 'Harvest or compound the yield monthly, and check where it comes from - trading fees, lending interest or incentives; a launch counts depositors with a long, boring history (about 10 minutes a month).';
+        use = 'Harvest or compound the yield monthly, and check where it comes from - trading fees, lending interest or incentives; a long, boring history is the natural shape of real yield farming (about 10 minutes a month).';
         break;
       case 'CDP':
       case 'CDP Manager':
@@ -85,14 +74,14 @@
         break;
       case 'Prediction Market':
         commit = 'Fund the account with ' + stake + ' of working capital and take small positions on both sides of liquid markets in ' + name + '; the capital turns over rather than sitting, and normal trading fees apply per trade.';
-        use = 'Place resting limit orders inside the spread on a few active markets and leave them working for days; provided liquidity and steady volume are what a launch can count (about 20 minutes to set up).';
+        use = 'Place resting limit orders inside the spread on a few active markets and leave them working for days; provided liquidity and steady volume are the real contribution here (about 20 minutes to set up).';
         break;
       case 'Basis Trading':
         commit = 'Post ' + stake + ' as margin in ' + name + ' and open the basis position the product is built around - long the asset, short its future, or the reverse; the margin is committed, not spent (one or two transactions, network fees only).';
-        use = 'Check the funding or basis rate weekly and rebalance only when it flips sign for a full week; what counts is a position held through several funding cycles, not frequent flips (about 10 minutes a week).';
+        use = 'Check the funding or basis rate weekly and rebalance only when it flips sign for a full week; the position only means something held through several funding cycles, not flipped frequently (about 10 minutes a week).';
         break;
       case 'RWA':
-        commit = 'Complete the onboarding ' + name + ' asks for, including identity checks where the asset class requires them, before depositing anything; verified accounts are the ones a launch can pay (about 20 minutes, no fee). Then allocate ' + stake + ' into its flagship vault or fund (one transaction, network fees only).';
+        commit = 'Complete the onboarding ' + name + ' asks for, including identity checks where the asset class requires them, before depositing anything; the onboarding comes first (about 20 minutes, no fee). Then allocate ' + stake + ' into its flagship vault or fund (one transaction, network fees only).';
         use = 'Review the fund\u2019s reports monthly - what it holds, and any change in redemption terms; real-world-asset launches count capital that stayed, so avoid round trips in and out (about 10 minutes a month).';
         break;
       case 'Insurance':
@@ -100,12 +89,12 @@
         use = 'Hold through full cover periods rather than entering and leaving; check the pool\u2019s claims record and capacity monthly (about 10 minutes a month).';
         break;
       case 'Chain':
-        commit = 'Bridge ' + stake + ' onto ' + name + ' through its canonical bridge and leave it there; the capital is committed, not spent, and bridged-and-held balances are the clearest early-user signal a chain launch counts (bridge fee usually under $10).';
+        commit = 'Bridge ' + stake + ' onto ' + name + ' through its canonical bridge and leave it there; the capital is committed, not spent, and bridged-and-held balances are the clearest early-user signal there is (bridge fee usually under $10).';
         use = 'Use two or three native apps on ' + name + ' each week - a swap, a payment, a name action - so the wallet shows breadth, not one repeated transaction (about 20 minutes a week, small fees).';
         break;
       case 'Payments':
         commit = 'Hold ' + stake + ' as a working balance in a ' + name + ' wallet you control - on Lightning, a wallet with a channel to a well-connected node - and keep it funded; the balance is committed working capital, not spent (channel and network fees are small).';
-        use = 'Make small real payments through ' + name + ' each week - pay an invoice, top up, settle with a counterparty - and keep any channels balanced; routed, repeated use is the record a payments launch can count (about 15 minutes a week).';
+        use = 'Make small real payments through ' + name + ' each week - pay an invoice, top up, settle with a counterparty - and keep any channels balanced; routed, repeated use is the whole point of a payments product (about 15 minutes a week).';
         break;
       case 'Collateral Markets':
         commit = 'Deposit ' + stake + ' of collateral into ' + name + '\u2019s main vault on ' + chains + '; the capital is committed, not spent - it is put to work securing the networks and services that draw on it (one transaction, network fees only).';
@@ -116,8 +105,8 @@
         use = 'Pick operators or networks deliberately rather than taking the default, and hold through full epochs; restaked capital carries slashing risk on top of staking risk, so stay at the smallest tier until the record is long (about 15 minutes a month).';
         break;
       case 'Cross Chain Bridge':
-        commit = 'Move ' + stake + ' through ' + name + ' to the chain where you actually transact, and hold the balance there; the capital is committed, not spent, and a balance used across chains is the usage a bridge launch counts (bridge fees apply per move).';
-        use = 'Route your ordinary cross-chain moves through ' + name + ' instead of one-off bridges, a few times a month; repeated, boring use over months is the record that counts (about 10 minutes a month).';
+        commit = 'Move ' + stake + ' through ' + name + ' to the chain where you actually transact, and hold the balance there; the capital is committed, not spent, and a balance actually used across chains is the genuine pattern for a bridge (bridge fees apply per move).';
+        use = 'Route your ordinary cross-chain moves through ' + name + ' instead of one-off bridges, a few times a month; repeated, boring use over months is the genuine pattern (about 10 minutes a month).';
         break;
       case 'Stablecoin Wrapper':
         commit = 'Wrap ' + stake + ' into ' + name + '\u2019s wrapped stablecoin on ' + chains + ' and hold it; the capital is committed, not spent, and unwrapping returns the underlying (one or two transactions, network fees only).';
@@ -125,27 +114,27 @@
         break;
       case 'OTC Marketplace':
         commit = 'Register with ' + name + ', complete the identity checks an OTC venue requires, and place a first small order with ' + stake + ' of working capital; settlement is the product here, so follow its settlement steps exactly (fees are the quoted spread).';
-        use = 'Place small two-sided orders over the weeks rather than one large trade; a steady, settled history with no disputes is what a venue launch can count (about 20 minutes a week).';
+        use = 'Place small two-sided orders over the weeks rather than one large trade; a steady, settled history with no disputes is the reputation that matters at a venue (about 20 minutes a week).';
         break;
       case 'CeDeFi':
         commit = 'Deposit ' + stake + ' into ' + name + '\u2019s main earn product on ' + chains + '; say plainly what this is - the platform holds and deploys the capital, so the counterparty is the platform itself (one transaction, network fees only).';
         use = 'Test the exit early: withdraw a small part in the first month and confirm it lands, then hold the rest; a platform that pays out on time is the only signal that matters here (about 10 minutes a month).';
         break;
       case 'Farm':
-        commit = 'Deposit ' + stake + ' into ' + name + '\u2019s incentivised pool or pre-launch vault on ' + chains + '; the capital is committed, not spent, and pre-launch deposits are exactly the record an eventual launch reads (one transaction, network fees only).';
-        use = 'Harvest or compound whatever the pool already pays weekly, and add nothing after a programme change until its new terms are clear; steady deposits across the whole pre-launch period count more than a late burst (about 15 minutes a week).';
+        commit = 'Deposit ' + stake + ' into ' + name + '\u2019s incentivised pool or pre-launch vault on ' + chains + '; the capital is committed, not spent, and pre-launch deposits are what this product is for (one transaction, network fees only).';
+        use = 'Harvest or compound whatever the pool already pays weekly, and add nothing after a programme change until its new terms are clear; steady deposits across the whole pre-launch period, not a late burst (about 15 minutes a week).';
         break;
       case 'Staking Pool':
         commit = 'Stake ' + stake + ' through ' + name + ' on ' + chains + '; the capital is committed, not spent, and stays staked through the unbonding period if you exit (one transaction, network fees only).';
-        use = 'Leave the stake untouched and let rewards compound; check the pool\u2019s validator set and its fee monthly - a staking record that counts is measured in months, not actions (about 10 minutes a month).';
+        use = 'Leave the stake untouched and let rewards compound; check the pool\u2019s validator set and its fee monthly - a staking record is measured in months, not actions (about 10 minutes a month).';
         break;
       case 'Governance Incentives':
         commit = 'Deposit ' + stake + ' into ' + name + '\u2019s earn product on ' + chains + '; the capital is committed, not spent, and the position is what its incentive programme reads (one transaction, network fees only).';
-        use = 'Follow the governance or incentive votes the product opens to depositors and take part where a vote is real; programmes reward depositors who are present, not only parked (about 15 minutes a month).';
+        use = 'Follow the governance or incentive votes the product opens to depositors and take part where a vote is real; be present, not only parked (about 15 minutes a month).';
         break;
       case 'Liquidity Manager':
         commit = 'Deposit ' + stake + ' into ' + name + '\u2019s managed liquidity vault on ' + chains + '; the capital is committed, not spent - the manager keeps it in range from there (one transaction, network fees only).';
-        use = 'Check monthly what the vault earned in fees against what impermanent loss it took, and which pools it chose; managed liquidity counts depositors who stayed through rebalances (about 15 minutes a month).';
+        use = 'Check monthly what the vault earned in fees against what impermanent loss it took, and which pools it chose; staying through rebalances is the behaviour a managed vault depends on (about 15 minutes a month).';
         break;
       case 'Anchor BTC':
       case 'Decentralized BTC':
@@ -158,7 +147,7 @@
         break;
       case 'Crypto Card Issuer':
         commit = 'Open a ' + name + ' account, complete its identity checks, and fund the card with ' + stake + '; be plain about the difference here - card balances are working money you will spend, not committed capital (about 20 minutes, no deposit fee).';
-        use = 'Use the card for ordinary payments each week and keep the account in good standing; a card launch counts real spenders with a steady history, not funded-and-idle accounts (normal card use, a few minutes a week).';
+        use = 'Use the card for ordinary payments each week and keep the account in good standing; real spending with a steady history, not a funded-and-idle account, is the genuine use (normal card use, a few minutes a week).';
         break;
       case 'Options Vault':
         commit = 'Deposit ' + stake + ' into ' + name + '\u2019s main options vault on ' + chains + '; the capital is committed, not spent - the vault sells options against it for premium, which means it can lose in a fast market (one transaction, network fees only).';
@@ -178,14 +167,14 @@
         break;
       case 'Indexes':
         commit = 'Buy ' + stake + ' of ' + name + '\u2019s index token on ' + chains + ' and hold it; the capital is committed, not spent, and rebalancing inside the index is automatic (one transaction, network fees only).';
-        use = 'Hold through the index\u2019s rebalances and check its composition quarterly; an index launch counts holders with a long, quiet record (about 10 minutes a quarter).';
+        use = 'Hold through the index\u2019s rebalances and check its composition quarterly; a long, quiet holding record is the natural shape here (about 10 minutes a quarter).';
         break;
       case 'Interest Rate Derivatives':
         commit = 'Open a small position in ' + name + '\u2019s rate market with ' + stake + ' of margin on ' + chains + ' - fix a rate on a market you actually follow; the margin is committed, not spent (one or two transactions, network fees only).';
-        use = 'Hold the position through a full funding cycle before judging it, and roll or close deliberately at cycle ends; rate markets reward accounts that complete cycles, not intraday flips (about 15 minutes a week).';
+        use = 'Hold the position through a full funding cycle before judging it, and roll or close deliberately at cycle ends; complete cycles, not intraday flips, are the real use of a rate market (about 15 minutes a week).';
         break;
       default:
-        commit = 'Deposit ' + stake + ' into ' + name + "'s main product on " + chains + ' and hold the position; the capital is committed, not spent, and a balance that stays for months is the record a launch allocation reads first (one transaction, network fees only).';
+        commit = 'Deposit ' + stake + ' into ' + name + "'s main product on " + chains + ' and hold the position; the capital is committed, not spent, and a balance that stays for months, not days (one transaction, network fees only).';
         use = 'Use the product as it is meant to be used once a week - rebalance, claim and restake rewards, or add a small top-up - so the wallet\u2019s history shows the full loop, not a parked deposit (about 15 minutes a week).';
     }
     return [verify, commit, use, budget, record, exit];

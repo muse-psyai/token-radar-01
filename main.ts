@@ -82,7 +82,7 @@ const chainIndex = (c: string): number => {
 };
 const blank = (v: number | string | null): string => (v === null ? '' : String(v));
 type PreFull = [string, string, number, number, number | null, string | null, number[]];
-type LiveFull = [string, string | null, number, number, number | null, string | null];
+type LiveFull = [string, string | null, number, number, number | null, string | null, number | null];
 // A live record's listing day ships as base36 days since 2020-01-01: the model's
 // time-split validation needs the peers' listing dates, and the compact code
 // keeps the shipped bytes small. The snapshot's dates all fall in 2021-2026.
@@ -96,11 +96,11 @@ for (const p of snapshot.protocols) {
   if (recordsNoToken(p)) {
     // Dates ship as YYYYMMDD; every number ships at full precision, so the board the
     // page computes is the board this program writes, to the dollar.
-    const chg = p.change_7d;
-    const day = p.listed_at === null ? null : p.listed_at.replaceAll('-', '');
+    const chg = p.change_7d === null ? null : Math.round(p.change_7d * 10000);
+    const day = dayCode(p.listed_at);
     preFull.push([p.slug, p.name, ci, p.tvl_usd, chg, day, p.chains.slice(0, 3).map(chainIndex)]);
   } else {
-    liveFull.push([p.name, p.symbol, ci, p.tvl_usd, p.mcap_usd, dayCode(p.listed_at)]);
+    liveFull.push([p.name, p.symbol, ci, p.tvl_usd, p.mcap_usd, dayCode(p.listed_at), p.change_7d === null ? null : Math.round(p.change_7d * 10000)]);
   }
 }
 // A peer supplies one of the model's ratios: a positive market cap over a positive
@@ -110,7 +110,7 @@ const isPeer = (r: LiveFull): boolean => r[4] !== null && r[4] > 0 && r[3] > 0;
 liveFull.sort((a, b) => Number(isPeer(b)) - Number(isPeer(a)) || b[3] - a[3]);
 const dictLines = [`C${cats.join('|')}`, `H${chains.join('|')}`, `W${snapshot.watchlist.join('|')}`];
 const preLine = (r: PreFull): string => `P${r[0]}|${r[1]}|${r[2]}|${r[3]}|${blank(r[4])}|${blank(r[5])}|${r[6].join(',')}`;
-const liveLine = (r: LiveFull): string => `L${r[0]}|${blank(r[1])}|${r[2]}|${r[3]}|${blank(r[4])}|${blank(r[5])}`;
+const liveLine = (r: LiveFull): string => `L${r[0]}|${blank(r[1])}|${r[2]}|${r[3]}|${blank(r[4])}|${blank(r[5])}|${blank(r[6])}`;
 // First pass with every pre-token record whole, so the shared rule itself - not a
 // second copy of it here - decides which records the board needs in full, and names
 // the rule that screens each other record out.
@@ -196,6 +196,6 @@ const watchlistRows = board.filter((r: { watchlist: boolean }) => r.watchlist).l
 const info = RadarModel.analyse(inputs);
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows ranked (${watchlistRows} watchlist, ${board.length - watchlistRows} early)\n` +
-    `token radar: size curve over ${info.pts.length} peers: slope ${info.fit.slope.toFixed(5)}, $${Math.round(info.anchor100).toLocaleString('en-US')} at $100M TVL; held-out median error - leave-one-out: curve ${info.looCurve.toFixed(2)}x vs category model ${info.looIncumbent.toFixed(2)}x; time split (${info.splitTrain} before ${info.splitDate}, ${info.splitTest} after): curve ${info.tsCurve.toFixed(2)}x vs category model ${info.tsIncumbent.toFixed(2)}x\n` +
+    `token radar: size curve over ${info.pts.length} peers: slope ${info.fit.slope.toFixed(5)}, $${Math.round(info.anchor100).toLocaleString('en-US')} at $100M TVL; held-out median error, full board formula - leave-one-out: curve ${info.looFullCurve.toFixed(2)}x vs category model ${info.looFullInc.toFixed(2)}x; time split (${info.splitTrain} before ${info.splitDate}, ${info.splitTest} after): curve ${info.tsFullCurve.toFixed(2)}x vs category model ${info.tsFullInc.toFixed(2)}x; base curve alone: ${info.looCurve.toFixed(2)}x / ${info.tsCurve.toFixed(2)}x\n` +
     `token radar: wrote board.json, dashboard/ (with generated b-inputs.js and e-inputs-rest.js), screenshots/ (${shots.length} images) and dossier.json under ${out}\n`,
 );

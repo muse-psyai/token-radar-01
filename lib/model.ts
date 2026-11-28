@@ -43,7 +43,7 @@ export interface BoardRow {
   band_low_usd: number;
   band_high_usd: number;
   peers: number;
-  confidence: 'High' | 'Medium' | 'Low';
+  confidence: 'Dense' | 'Moderate' | 'Sparse';
   watchlist: boolean;
   months_listed: number | null;
 }

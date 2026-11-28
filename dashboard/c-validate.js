@@ -1,22 +1,76 @@
 // The radar's validation checks, attached to the shared model (a-model.js) as
-// RadarModel.analyse: the size curve's fit, the held-out range the board
-// carries, and the two checks that scored the curve against the model it
-// replaced. The page and the program load this file right after a-model.js,
-// so the numbers the method section shows are computed by this same code.
-//   incumbent = the previous model as a predictor: each category's median
-//               market-cap / TVL ratio, winsorised to [0.02, 4] and shrunk
-//               toward the global median, (n x category + 6 x global)/(n + 6)
-//   checks    = leave-one-out over every peer (each predicted from a fit made
-//               without it), and a time split at 2024-12-19 (fit on the peers
-//               listed before it, tested on the peers listed on or after it)
-// Both checks predict recorded market caps in this one snapshot; launch
-// prices are not observable, so they compare models, not prophecies.
+// RadarModel.analyse - recomputed from the shipped inputs on every load:
+// leave-one-out over every peer, and a time split at 2024-12-19, each scored
+// for the base predictor and for the full board formula (base x the peer's
+// own momentum x maturity). The board's range is the central half of the
+// full formula's leave-one-out ratios.
 (() => {
   const M = typeof window !== 'undefined' ? window.RadarModel : require('./a-model.js');
   const SPLIT_DATE = '2024-12-19';
+  const multErr = (pred, actual) => Math.max(pred / actual, actual / pred);
+  const peerFactors = (inputs, p) =>
+    M.momentumFactor(p.change_7d) * M.maturityFactor(M.monthsListed(p.listed_at, inputs.as_of));
+
+  let cacheFor = null;
+  let cacheVal = null;
+  function analyse(inputs) {
+    if (cacheFor === inputs) return cacheVal;
+    const pts = M.peerPoints(inputs);
+    const fit = M.fitCurve(pts);
+    const loo = { c: [], i: [], cf: [], inf: [], ratios: [] };
+    for (const p of pts) {
+      const rest = pts.filter((q) => q !== p);
+      const predC = M.curveAt(M.fitCurve(rest), p.tvl);
+      const predI = incumbentPredictor(rest)(p);
+      const f = peerFactors(inputs, p);
+      loo.c.push(multErr(predC, p.mcap));
+      loo.i.push(multErr(predI, p.mcap));
+      loo.cf.push(multErr(predC * f, p.mcap));
+      loo.inf.push(multErr(predI * f, p.mcap));
+      loo.ratios.push(p.mcap / (predC * f));
+    }
+    for (const k of ['c', 'i', 'cf', 'inf', 'ratios']) loo[k].sort((a, b) => a - b);
+    const dated = pts.filter((p) => p.listed_at !== null);
+    const train = dated.filter((p) => p.listed_at < SPLIT_DATE);
+    const test = dated.filter((p) => p.listed_at >= SPLIT_DATE);
+    const trainFit = M.fitCurve(train);
+    const trainInc = incumbentPredictor(train);
+    const splitErr = (pred) => test.map((p) => multErr(pred(p), p.mcap)).sort((a, b) => a - b);
+    const ts = {
+      c: splitErr((p) => M.curveAt(trainFit, p.tvl)),
+      i: splitErr((p) => trainInc(p)),
+      cf: splitErr((p) => M.curveAt(trainFit, p.tvl) * peerFactors(inputs, p)),
+      inf: splitErr((p) => trainInc(p) * peerFactors(inputs, p)),
+    };
+    cacheVal = { pts, fit, anchor100: M.curveAt(fit, 100000000),
+      bandQ1: M.quartile(loo.ratios, 1), bandQ3: M.quartile(loo.ratios, 3),
+      looCurve: M.median(loo.c), looIncumbent: M.median(loo.i),
+      looFullCurve: M.median(loo.cf), looFullInc: M.median(loo.inf),
+      splitDate: SPLIT_DATE, splitTrain: train.length, splitTest: test.length,
+      tsCurve: M.median(ts.c), tsIncumbent: M.median(ts.i),
+      tsFullCurve: M.median(ts.cf), tsFullInc: M.median(ts.inf) };
+    // Calibration: a band set only from the training peers' own leave-one-out
+    // ratios (full formula), then read against the later cohort's caps.
+    const trainRatios = [];
+    for (const p of train) {
+      const rest = train.filter((q) => q !== p);
+      trainRatios.push(p.mcap / (M.curveAt(M.fitCurve(rest), p.tvl) * peerFactors(inputs, p)));
+    }
+    trainRatios.sort((a, b) => a - b);
+    cacheVal.calibQ1 = M.quartile(trainRatios, 1);
+    cacheVal.calibQ3 = M.quartile(trainRatios, 3);
+    cacheVal.calibCover = 0; cacheVal.calibBelow = 0; cacheVal.calibAbove = 0;
+    for (const p of test) {
+      const r = p.mcap / (M.curveAt(trainFit, p.tvl) * peerFactors(inputs, p));
+      if (r < cacheVal.calibQ1) cacheVal.calibBelow++;
+      else if (r > cacheVal.calibQ3) cacheVal.calibAbove++;
+      else cacheVal.calibCover++;
+    }
+    cacheFor = inputs;
+    return cacheVal;
+  }
 
   function winsorise(ratio) { return Math.min(4, Math.max(0.02, ratio)); }
-
   function incumbentPredictor(pts) {
     const global = pts.map((p) => winsorise(p.mcap / p.tvl)).sort((a, b) => a - b);
     const gMed = M.median(global);
@@ -32,41 +86,6 @@
       if (!cat || cat.length === 0) return p.tvl * gMed;
       return p.tvl * ((cat.length * M.median(cat) + 6 * gMed) / (cat.length + 6));
     };
-  }
-  const multErr = (pred, actual) => Math.max(pred / actual, actual / pred);
-
-  let cacheFor = null;
-  let cacheVal = null;
-  function analyse(inputs) {
-    if (cacheFor === inputs) return cacheVal;
-    const pts = M.peerPoints(inputs);
-    const fit = M.fitCurve(pts);
-    const looCurve = [], looInc = [], ratios = [];
-    for (const p of pts) {
-      const rest = pts.filter((q) => q !== p);
-      const predC = M.curveAt(M.fitCurve(rest), p.tvl);
-      const predI = incumbentPredictor(rest)(p);
-      looCurve.push(multErr(predC, p.mcap));
-      looInc.push(multErr(predI, p.mcap));
-      ratios.push(p.mcap / predC);
-    }
-    looCurve.sort((a, b) => a - b);
-    looInc.sort((a, b) => a - b);
-    ratios.sort((a, b) => a - b);
-    const dated = pts.filter((p) => p.listed_at !== null);
-    const train = dated.filter((p) => p.listed_at < SPLIT_DATE);
-    const test = dated.filter((p) => p.listed_at >= SPLIT_DATE);
-    const trainFit = M.fitCurve(train);
-    const trainInc = incumbentPredictor(train);
-    const tsCurve = test.map((p) => multErr(M.curveAt(trainFit, p.tvl), p.mcap)).sort((a, b) => a - b);
-    const tsInc = test.map((p) => multErr(trainInc(p), p.mcap)).sort((a, b) => a - b);
-    cacheVal = { pts, fit, anchor100: M.curveAt(fit, 100000000),
-      bandQ1: M.quartile(ratios, 1), bandQ3: M.quartile(ratios, 3),
-      looCurve: M.median(looCurve), looIncumbent: M.median(looInc),
-      splitDate: SPLIT_DATE, splitTrain: train.length, splitTest: test.length,
-      tsCurve: M.median(tsCurve), tsIncumbent: M.median(tsInc) };
-    cacheFor = inputs;
-    return cacheVal;
   }
 
   M.analyse = analyse;

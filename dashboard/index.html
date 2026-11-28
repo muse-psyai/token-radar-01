@@ -23,12 +23,12 @@
     <div class="controls">
       <label>Search <input type="text" data-el="q" placeholder="Protocol name"></label>
       <label>Category <select data-el="cat"></select></label>
-      <label>Confidence
+      <label>Peer density
         <select data-el="conf">
           <option value="all">Any</option>
-          <option value="High">High</option>
-          <option value="Medium">Medium</option>
-          <option value="Low">Low</option>
+          <option value="Dense">Dense</option>
+          <option value="Moderate">Moderate</option>
+          <option value="Sparse">Sparse</option>
         </select>
       </label>
       <label>Min. TVL
@@ -45,7 +45,7 @@
           <option value="rank">Implied value (rank)</option>
           <option value="tvl">TVL</option>
           <option value="change">7d change</option>
-          <option value="multiple">Category multiple</option>
+          <option value="multiple">Curve multiple</option>
           <option value="name">Name A-Z</option>
         </select>
       </label>
@@ -58,7 +58,7 @@
         <tr>
           <th class="num sortable" data-sort="rank">#</th><th class="sortable" data-sort="name">Protocol</th><th>Category</th>
           <th class="num sortable" data-sort="tvl">TVL</th><th class="num sortable" data-sort="change">7d</th>
-          <th class="num sortable" data-sort="multiple">Multiple</th><th class="num sortable" data-sort="rank">Implied value</th><th>Confidence</th>
+          <th class="num sortable" data-sort="multiple">Multiple</th><th class="num sortable" data-sort="rank">Implied value</th><th>Peer density</th>
         </tr>
       </thead>
       <tbody data-el="rows"></tbody>
@@ -76,8 +76,8 @@
   <section data-el="live-view" hidden>
     <button data-el="live-back" type="button">&larr; Back to the board</button>
     <h2 class="live-title">Token recorded: the protocols that already trade</h2>
-    <p class="sub">These are not ranked - the market prices them already. The ones marked as peers supplied the
-    market-cap / TVL ratios the board's multiples are built from; a recorded token with no usable market cap supplies none.</p>
+    <p class="sub">These are not ranked - the market prices them already. The ones marked as peers are the
+    observations the board's size curve is fitted to; a recorded token with no usable market cap supplies none.</p>
     <div class="controls">
       <label>Search <input type="text" data-el="lq" placeholder="Protocol or symbol"></label>
       <span class="count" data-el="live-count"></span>
@@ -101,16 +101,18 @@
     a constant multiple observed at one size does not survive at another. The curve value is adjusted by
     seven-day momentum (clamped, at most &plusmn;15%) and months tracked with no token (up to +25% at three
     years). The detail view shows each row's working - the curve arithmetic, the traded peers of its
-    category named as context, the nearest peers by size - its held-out range, and a confidence grade.</p>
+    category named as context, the nearest peers by size - its held-out range, and a peer-density grade.</p>
     <p>The curve replaced a category-multiple model on held-out evidence, and this page recomputes both
-    checks from the shipped inputs every time it loads - both predict recorded market caps in this one
-    snapshot; launch prices are not observable, so the checks compare models, not prophecies:</p>
+    checks from the shipped inputs every time it loads, scoring the full board formula - curve, momentum
+    and maturity together - against the model it replaced. Both checks predict recorded market caps in
+    this one snapshot; launch prices are not observable, so the checks compare models, not prophecies:</p>
     <div data-el="validation"></div>
     <p>The watchlist is the snapshot's own list: DefiLlama's selection, drawn at a $50M TVL floor. The board
     does not re-derive it; it applies the radar's own eligibility rule at every TVL and then counts coverage
     against the list itself, in the strip above. The rule keeps off the board, at any size: products in
     excluded categories (bridges, liquid staking and restaking, exchange products), a wrapped or staked
-    product of a traded token, an exchange's own product, and a later version of a listed protocol. The
+    product of a traded token, an exchange's own product, and a name ending in a version marker
+    (V2, V3, 2.0) of a listed protocol. The
     screened-out protocols are accounted for under the board, by the first rule that caught each, and their
     slugs ship in the inputs. An implied value is a claim about a launch that may never happen; it is not a
     prediction, and it is not financial advice.</p>

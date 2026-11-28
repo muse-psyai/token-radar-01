@@ -1,30 +1,20 @@
-// The token launch radar's model, shared by the page and the program: main.ts
-// (Node) and this page load this same file, so the values the page shows are
-// computed here from the shipped inputs (b-inputs.js, e-inputs-rest.js; parsed
-// by y-parse.js), never copied from a table the reader cannot check.
-//   peers  = token-recorded protocols with a usable cap (128 on this snapshot)
-//   curve  = a Theil-Sen fit of log(market cap) on log(TVL) over the peers:
-//            median pairwise slope, then median residual intercept. A constant
-//            multiple cannot hold across sizes - ten times the TVL is worth
-//            about 3.6x as much, not ten times - so each row's multiple is the
-//            curve's value at its own TVL, divided by that TVL.
+// The token launch radar's model, shared by the page and the program (main.ts):
+// both load this same file, so the page's values are computed here from the
+// shipped inputs (b-inputs.js, e-inputs-rest.js; parsed by y-parse.js).
+//   peers    = token-recorded protocols with a usable cap (128 on this snapshot)
+//   curve    = Theil-Sen fit of log(market cap) on log(TVL) over the peers
 //   momentum = 1 + clamp(change_7d, -30, +30) / 200 (0.85-1.15; none: 1)
 //   maturity = 1 + min(months tracked, 36) / 144    (1.00-1.25; none: 1)
 //   implied  = round(curve(TVL) x momentum x maturity), at least $1
-// Each row also carries a held-out range (the central half of the curve's
-// leave-one-out prediction ratios on the peers) and a confidence grade counting
-// peers of comparable size (TVL within x1.5). The previous model - a category
-// median multiple shrunk to the global median - is kept only as the comparator
-// in the validation checks (c-validate.js, which attaches analyse()
-// to this same model). No name is special-cased.
+// Rows also carry a held-out range (c-validate.js) and a peer-density grade.
+// No name is special-cased.
 const RadarModel = (() => {
   const RI = typeof window !== 'undefined' ? window.RadarInputs : require('./y-parse.js');
   const EXCLUDED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX']);
   const EXCHANGE_PREFIXES = ['Binance', 'Coinbase', 'Bybit', 'Kraken', 'Bitget', 'OKX', 'Bitfinex', 'Gemini'];
   let self = null;
 
-  // The radar's own eligibility rule, applied at every TVL (coverage is then
-  // counted against the snapshot's own watchlist). First matching rule or null.
+  // The eligibility rule, applied at every TVL. First matching rule or null.
   function screenReason(p) {
     if (p.category !== null && EXCLUDED_CATEGORIES.has(p.category)) return 'Excluded category: ' + p.category;
     if (/\s(?:V2|v2|2\.0|V3|v3)\s*$/.test(p.name)) return 'Name marks a later version';
@@ -63,7 +53,7 @@ const RadarModel = (() => {
     for (const rec of inputs.live) {
       const p = RI.expandLive(inputs, rec);
       if (p.mcap_usd === null || p.mcap_usd <= 0 || p.tvl_usd <= 0) continue;
-      pts.push({ name: p.name, category: p.category, tvl: p.tvl_usd, mcap: p.mcap_usd, listed_at: p.listed_at });
+      pts.push({ name: p.name, category: p.category, tvl: p.tvl_usd, mcap: p.mcap_usd, listed_at: p.listed_at, change_7d: p.change_7d });
     }
     return pts;
   }
@@ -87,9 +77,8 @@ const RadarModel = (() => {
     for (const p of pts) if (p.tvl >= tvl / 1.5 && p.tvl <= tvl * 1.5) n++;
     return n;
   }
-  function confidenceFor(n) { return n >= 20 ? 'High' : n >= 8 ? 'Medium' : 'Low'; }
+  function densityFor(n) { return n >= 20 ? 'Dense' : n >= 8 ? 'Moderate' : 'Sparse'; }
 
-  // Score one protocol into a board row.
   function scoreProtocol(p, inputs, ctx, watchlist) {
     const base = curveAt(ctx.fit, p.tvl_usd);
     const months = monthsListed(p.listed_at, inputs.as_of);
@@ -101,7 +90,7 @@ const RadarModel = (() => {
       change_7d: p.change_7d, multiple: Math.round((base / p.tvl_usd) * 1000) / 1000,
       band_low_usd: Math.max(1, Math.round(implied * ctx.bandQ1)),
       band_high_usd: Math.max(1, Math.round(implied * ctx.bandQ3)),
-      peers: near, confidence: confidenceFor(near),
+      peers: near, confidence: densityFor(near),
       watchlist: watchlist.has(p.slug), months_listed: months };
   }
 
@@ -121,19 +110,8 @@ const RadarModel = (() => {
     return rows;
   }
 
-  // Detail-view context: the category's traded peers, and the nearest in size.
-  function categoryPeers(inputs, category) {
-    return peerPoints(inputs).filter((p) => p.category === category)
-      .map((p) => ({ name: p.name, tvl: p.tvl, mcap: p.mcap, ratio: p.mcap / p.tvl }))
-      .sort((a, b) => a.ratio - b.ratio);
-  }
-  function nearestPeers(inputs, tvl, k) {
-    return peerPoints(inputs)
-      .map((p) => ({ name: p.name, tvl: p.tvl, mcap: p.mcap, ratio: p.mcap / p.tvl, d: Math.abs(Math.log(p.tvl / tvl)) }))
-      .sort((a, b) => a.d - b.d).slice(0, k);
-  }
 
-  self = { screenReason, isRadarEligible, monthsListed, momentumFactor, maturityFactor, buildBoard, peerPoints, fitCurve, curveAt, median, quartile, categoryPeers, nearestPeers, analyse: null, farmSteps: null };
+  self = { screenReason, isRadarEligible, monthsListed, momentumFactor, maturityFactor, buildBoard, peerPoints, fitCurve, curveAt, median, quartile, analyse: null, farmSteps: null };
   return self;
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = RadarModel;
