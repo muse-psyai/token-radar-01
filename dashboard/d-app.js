@@ -1,16 +1,17 @@
-// Token Launch Radar: the page computes its own board. It parses the shipped inputs
-// (z-inputs.js) and runs the shared model (model.js) - the same file the entry's
-// program runs - and window.RADAR_BOARD exposes the rows it computed, for checking
-// against the program's board.json. No network.
+// Token Launch Radar: the page computes its own board. It parses the shipped
+// inputs (b-inputs.js and e-inputs-rest.js) and runs the shared model
+// (a-model.js, farm plans from z-farms.js) - the same files the entry's
+// program runs - and window.RADAR_BOARD exposes the rows it computed, for
+// checking against the program's board.json. No network.
 
-const inputs = RadarModel.parseInputs(window.RADAR_INPUTS_TEXT);
+const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT);
 const table = RadarModel.peerTable(inputs);
 const rows = RadarModel.buildBoard(inputs);
-const live = RadarModel.liveRows(inputs);
+const live = RadarInputs.liveRows(inputs);
 window.RADAR_BOARD = rows;
 
 const state = { q: '', cat: 'all', conf: 'all', minTvl: 0, wlOnly: false, sort: 'rank', dir: 1, lq: '' };
-const $ = (id) => document.getElementById(id);
+const $ = (n) => document.querySelector(`[data-el="${n}"]`);
 
 function money(v) {
   if (v === null || v === undefined) return '<span class="muted">not recorded</span>';
@@ -62,32 +63,16 @@ function markHeaders() {
   }
 }
 
-function renderCatBars() {
-  const totals = new Map();
-  for (const r of rows) {
-    const c = r.category ?? 'Uncategorised';
-    totals.set(c, (totals.get(c) || 0) + r.implied_value_usd);
-  }
-  const top = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const max = top.length ? top[0][1] : 1;
-  $('catbars').innerHTML = '<h2>Implied value by category</h2>' + top.map(([cat, v]) => `
-<div class="catbar" data-cat="${esc(cat)}">
-<span class="cb-name">${esc(cat)}</span>
-<span class="cb-track"><span class="cb-fill" style="display:block;width:${Math.max(3, (v / max) * 100)}%"></span></span>
-<span class="cb-val">${money(v)}</span>
-</div>`).join('');
-  for (const b of document.querySelectorAll('.catbar')) {
-    b.addEventListener('click', () => {
-      state.cat = b.dataset.cat === 'Uncategorised' ? 'all' : b.dataset.cat;
-      $('cat').value = state.cat;
-      renderBoard();
-    });
-  }
-}
-
 function renderBoard() {
   const list = visible();
   $('count').textContent = `${list.length} of ${rows.length} protocols`;
+  const wlLabel = $('wl-label');
+  if (state.wlOnly) {
+    wlLabel.hidden = false;
+    wlLabel.textContent = `Snapshot watchlist · ${list.length} of ${rows.length} ranked protocols - original ranks kept`;
+  } else {
+    wlLabel.hidden = true;
+  }
   $('rows').innerHTML = list.map((r) => `
 <tr data-slug="${esc(r.slug)}"${r.rank <= 3 ? ` class="rank${r.rank}"` : ''}>
 <td class="num">${r.rank}</td>
@@ -99,7 +84,7 @@ function renderBoard() {
 <td class="num value">${money(r.implied_value_usd)}</td>
 <td><span class="conf ${r.confidence}">${r.confidence}</span></td>
 </tr>`).join('');
-  for (const tr of document.querySelectorAll('#rows tr')) {
+  for (const tr of document.querySelectorAll('[data-el="rows"] tr')) {
     tr.addEventListener('click', () => showDetail(tr.dataset.slug));
   }
   markHeaders();
@@ -119,12 +104,7 @@ function renderLive() {
 </tr>`).join('');
 }
 
-function showLive() {
-  $('board-view').hidden = true;
-  $('detail-view').hidden = true;
-  $('live-view').hidden = false;
-  window.scrollTo(0, 0);
-}
+function showLive() { show('live-view'); }
 
 function bandPos(r) {
   const span = r.band_high_usd - r.band_low_usd;
@@ -161,7 +141,7 @@ function workedHtml(r) {
   if (without !== null && stats.peers >= 1) {
     const largest = stats.peerNames[stats.peerNames.length - 1];
     const alt = Math.max(1, Math.round(r.tvl_usd * without.multiple * factors));
-    sensLine = `<p class="work-note">Sensitivity: without the largest peer (${esc(largest.name)}, ${largest.ratio.toFixed(2)}x), the multiple would be ${without.multiple.toFixed(3)}x and this value ${money(alt)} - that distance is how much of the rank one peer carries.</p>`;
+    sensLine = `<p class="work-note">Sensitivity: with the largest peer (${esc(largest.name)}, ${largest.ratio.toFixed(2)}x) removed from both the category and the global pool, the multiple would be ${without.multiple.toFixed(3)}x and this value ${money(alt)} - that distance is how much of the rank one peer carries.</p>`;
   }
   return `
 <h3>How this value is derived</h3>
@@ -186,7 +166,7 @@ function showDetail(slug) {
 <div class="fact"><b>${money(r.tvl_usd)}</b><span>TVL</span></div>
 <div class="fact"><b>${r.change_7d === null ? '-' : `${r.change_7d >= 0 ? '+' : ''}${r.change_7d.toFixed(1)}%`}</b><span>7d TVL change</span></div>
 <div class="fact"><b>${r.multiple.toFixed(2)}x</b><span>Category multiple</span></div>
-<div class="fact"><b>${months}</b><span>Tokenless track record</span></div>
+<div class="fact"><b>${months}</b><span>Months tracked, no token</span></div>
 </div>
 <div class="bandbar">
 <div class="bb-track"><span class="bb-marker" style="left:${bandPos(r)}%"></span></div>
@@ -202,24 +182,29 @@ ${workedHtml(r)}
   window.scrollTo(0, 0);
 }
 
-function showBoard() {
-  $('detail-view').hidden = true;
-  $('live-view').hidden = true;
-  $('board-view').hidden = false;
+function show(view) {
+  for (const v of ['board-view', 'detail-view', 'live-view']) $(v).hidden = v !== view;
+  if (view !== 'board-view') window.scrollTo(0, 0);
 }
+function showBoard() { show('board-view'); }
 
 function init() {
   $('stamp').innerHTML = `Snapshot ${esc(inputs.as_of)}<br>${inputs.pre.length + inputs.live.length + inputs.screened_count} protocols scanned`;
   const wl = rows.filter((r) => r.watchlist).length;
   const total = rows.reduce((s, r) => s + r.implied_value_usd, 0);
+  const peerCount = live.filter((p) => p.peer).length;
   $('model-strip').innerHTML = `
 <div class="stat"><b>${rows.length}</b><span>pre-token protocols ranked</span></div>
 <div class="stat"><b>${wl}/${inputs.watchlist.length}</b><span>snapshot watchlist members ranked</span></div>
 <div class="stat"><b>${money(total)}</b><span>combined implied value</span></div>
 <div class="stat"><b>${money(rows[0].implied_value_usd)}</b><span>top of the board: ${esc(rows[0].name)}</span></div>
-<button class="stat statbtn" id="stat-live" type="button"><b>${live.length}</b><span>protocols already trade a token - open the recorded list</span></button>`;
+<button class="stat statbtn" data-el="stat-live" type="button"><b>${live.length}</b><span>protocols with a token recorded - ${peerCount} supplied peer ratios - open the list</span></button>`;
   $('stat-live').addEventListener('click', showLive);
-  $('subline').textContent = `The snapshot records ${inputs.pre.length + inputs.screened_count} protocols with no token: ${rows.length} are ranked above and ${inputs.screened_count} are screened out by the eligibility rule (excluded categories, wrapped or staked products, exchange products, later versions). The ${live.length} token-recorded protocols are not ranked; the model only reads their ratios.`;
+  const aboveFloor = rows.filter((r) => !r.watchlist && r.tvl_usd >= inputs.floor_usd).length;
+  const belowFloor = rows.length - wl - aboveFloor;
+  $('subline').textContent = `The snapshot records ${inputs.pre.length + inputs.screened_count} protocols with no token: ${rows.length} are ranked above - the ${wl} watchlist members, ${aboveFloor} more at or above the $${(inputs.floor_usd / 1e6).toFixed(0)}M watchlist floor, and ${belowFloor} below it - and ${inputs.screened_count} are screened out by the radar's eligibility rule. The ${live.length} token-recorded protocols are not ranked; the model only reads their ratios.`;
+  $('screened').textContent = inputs.excluded.length === 0 ? '' :
+    `Screened out, by the first rule that caught each: ${inputs.excluded.map((g) => `${g.reason} - ${g.slugs.length}`).join('; ')}. Their slugs ship in the inputs (e-inputs-rest.js), so this accounting can be checked line by line.`;
   const cats = [...new Set(rows.map((r) => r.category ?? 'Uncategorised'))].sort();
   $('cat').innerHTML = '<option value="all">All categories</option>' +
     cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
@@ -239,7 +224,6 @@ function init() {
   }
   $('back').addEventListener('click', showBoard);
   $('live-back').addEventListener('click', showBoard);
-  renderCatBars();
   renderBoard();
   renderLive();
 }

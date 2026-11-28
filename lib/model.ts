@@ -1,7 +1,7 @@
 // Types and gate checks for the token launch radar.
 //
 // The model itself - eligibility, peer multiples, values, farm plans - lives in
-// dashboard/model.js, one file shared by this program and the dashboard page, so the
+// dashboard/a-model.js, one file shared by this program and the dashboard page, so the
 // values the page shows are computed by the same code that writes board.json. This
 // file keeps the snapshot's shape, the board row's shape, and the check that a built
 // board is gate-shaped before anything is written.
@@ -29,7 +29,7 @@ export interface Snapshot {
   watchlist: string[];
 }
 
-/** One board row, as dashboard/model.js scores it and board.json carries it. */
+/** One board row, as dashboard/a-model.js scores it and board.json carries it. */
 export interface BoardRow {
   slug: string;
   name: string;

@@ -1,12 +1,12 @@
 // Token launch radar (Node 22, standard library only).
 //
 // Reads the sealed snapshot at /input/snapshot.json (or --input <file|dir>), projects it
-// into the compact input text the dashboard ships (dashboard/z-inputs.js, generated
-// here), values every pre-token protocol with the shared model in dashboard/model.js -
-// the same file the page loads, so board and page run one code path - writes the ranked
-// board to /output/board.json, copies dashboard/ and screenshots/ into /output, and
-// writes /output/dossier.json with buildDossier from vendor/makefun-board.ts, byte for
-// byte as the scorer rebuilds it.
+// into the compact input texts the dashboard ships (dashboard/b-inputs.js and
+// dashboard/e-inputs-rest.js, generated here), values every pre-token protocol with
+// the shared model in dashboard/a-model.js - the same file the page loads, so board
+// and page run one code path - writes the ranked board to /output/board.json, copies
+// dashboard/ and screenshots/ into /output, and writes /output/dossier.json with
+// buildDossier from vendor/makefun-board.ts, byte for byte as the scorer rebuilds it.
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
@@ -23,7 +23,11 @@ import { buildDossier } from './vendor/makefun-board.ts';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const require = createRequire(import.meta.url);
 // The shared model: plain JavaScript, loaded by this program and by the page alike.
-const RadarModel = require('./dashboard/model.js');
+const RadarModel = require('./dashboard/a-model.js');
+const RadarInputs = require('./dashboard/y-parse.js');
+// Farm plans live in their own file; the shared model refuses to build a board
+// without them, so attach before anything is scored.
+RadarModel.farmSteps = require('./dashboard/z-farms.js').farmSteps;
 
 /** The scorer's caps, mirrored so a bad board fails here first with a plain message. */
 const TEXT_MAX_BYTES = 65_536;
@@ -48,11 +52,12 @@ const out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
 
 const snapshot: Snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
 
-// --- Project the snapshot into the dashboard's input text. -------------------------
-// One record per line, fields split on '|' (dashboard/model.js parses the same text).
-// Categories and chains ship once as dictionaries; protocols carry indexes into them.
-// Pre-token protocols the eligibility rule screens out are not shipped - the header
-// line carries their count - so every shipped record is one the page can value.
+// --- Project the snapshot into the dashboard's input texts. ------------------------
+// One record per line, fields split on '|' (dashboard/a-model.js parses the same
+// text). Categories and chains ship once as dictionaries; protocols carry indexes
+// into them. The core file carries the ranked records and the peer records; the
+// rest file carries the remaining token-recorded protocols and the screened-out
+// protocols' slugs, grouped by the rule that excluded them.
 for (const p of snapshot.protocols) {
   for (const field of [p.slug, p.name, p.category ?? '', p.symbol ?? '', ...p.chains]) {
     if (field.includes('|') || field.includes('\n') || field.includes('\\') || field.includes('`') || field.includes('${')) {
@@ -76,8 +81,9 @@ const chainIndex = (c: string): number => {
 };
 const blank = (v: number | string | null): string => (v === null ? '' : String(v));
 type PreFull = [string, string, number, number, number | null, string | null, number[]];
+type LiveFull = [string, string | null, number, number, number | null];
 const preFull: PreFull[] = [];
-const liveLines: string[] = [];
+const liveFull: LiveFull[] = [];
 for (const p of snapshot.protocols) {
   const ci = p.category === null ? -1 : catIndex(p.category);
   if (recordsNoToken(p)) {
@@ -87,34 +93,42 @@ for (const p of snapshot.protocols) {
     const day = p.listed_at === null ? null : p.listed_at.replaceAll('-', '');
     preFull.push([p.slug, p.name, ci, p.tvl_usd, chg, day, p.chains.slice(0, 3).map(chainIndex)]);
   } else {
-    liveLines.push(`L${p.name}|${blank(p.symbol)}|${ci}|${p.tvl_usd}|${blank(p.mcap_usd)}`);
+    liveFull.push([p.name, p.symbol, ci, p.tvl_usd, p.mcap_usd]);
   }
 }
-// The recorded protocols ship peers first, then by TVL: the model's evidence leads,
-// so if the dossier's text cap ever trims this file's tail, what is trimmed is the
-// smallest protocols that supply no ratio. (Parsing does not depend on the order.)
-liveLines.sort((a, b) => {
-  const fa = a.split('|');
-  const fb = b.split('|');
-  const peerA = Number(fa[4]) > 0 ? 0 : 1;
-  const peerB = Number(fb[4]) > 0 ? 0 : 1;
-  return peerA - peerB || Number(fb[3]) - Number(fa[3]);
-});
+// A peer supplies one of the model's ratios: a positive market cap over a positive
+// TVL, the same test the model's peer table applies. Peers ship in the core file,
+// the rest in the rest file; inside each group, larger TVL first.
+const isPeer = (r: LiveFull): boolean => r[4] !== null && r[4] > 0 && r[3] > 0;
+liveFull.sort((a, b) => Number(isPeer(b)) - Number(isPeer(a)) || b[3] - a[3]);
 const dictLines = [`C${cats.join('|')}`, `H${chains.join('|')}`, `W${snapshot.watchlist.join('|')}`];
 const preLine = (r: PreFull): string => `P${r[0]}|${r[1]}|${r[2]}|${r[3]}|${blank(r[4])}|${blank(r[5])}|${r[6].join(',')}`;
+const liveLine = (r: LiveFull): string => `L${r[0]}|${blank(r[1])}|${r[2]}|${r[3]}|${blank(r[4])}`;
 // First pass with every pre-token record whole, so the shared rule itself - not a
-// second copy of it here - decides which records the board needs in full. Screened-out
-// records are not shipped; the A line carries their count.
+// second copy of it here - decides which records the board needs in full, and names
+// the rule that screens each other record out.
 const probeHead = `A${snapshot.as_of}|${snapshot.floor_usd}|0`;
-const probe = RadarModel.parseInputs([probeHead, ...dictLines, ...preFull.map(preLine), ...liveLines].join('\n'));
+const probe = RadarInputs.parseInputs([probeHead, ...dictLines, ...preFull.map(preLine), ...liveFull.map(liveLine)].join('\n'), '');
 const eligible: PreFull[] = [];
+const excludedByReason = new Map<string, string[]>();
 preFull.forEach((rec, i) => {
-  const p = RadarModel.expandPre(probe, probe.pre[i]);
-  if (RadarModel.isRadarEligible(p)) eligible.push(rec);
+  const p = RadarInputs.expandPre(probe, probe.pre[i]);
+  const reason = RadarModel.screenReason(p);
+  if (reason === null) {
+    eligible.push(rec);
+  } else {
+    const group = excludedByReason.get(reason) || [];
+    group.push(rec[0]);
+    excludedByReason.set(reason, group);
+  }
 });
 const headLine = `A${snapshot.as_of}|${snapshot.floor_usd}|${preFull.length - eligible.length}`;
-const inputsText = [headLine, ...dictLines, ...eligible.map(preLine), ...liveLines].join('\n');
-const inputs = RadarModel.parseInputs(inputsText);
+const coreText = [headLine, ...dictLines, ...eligible.map(preLine), ...liveFull.filter(isPeer).map(liveLine)].join('\n');
+const restText = [
+  ...liveFull.filter((r) => !isPeer(r)).map(liveLine),
+  ...[...excludedByReason.entries()].map(([reason, slugs]) => `X${reason}|${slugs.join('|')}`),
+].join('\n');
+const inputs = RadarInputs.parseInputs(coreText, restText);
 
 const board = RadarModel.buildBoard(inputs);
 const issue = boardIssue(board, snapshot);
@@ -142,14 +156,19 @@ function copyFiles(from: string, to: string): string[] {
 }
 
 copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
-// The generated input file rides with the dashboard: the page parses these exact
-// bytes, and the dossier's path order puts it last.
+// The generated input files ride with the dashboard: the page parses these exact
+// bytes. The core file leads with the model's evidence - the ranked records and
+// the peers - and the rest file carries the remaining token-recorded protocols
+// and the screened-out slugs.
 writeFileSync(
-  join(out, 'dashboard', 'z-inputs.js'),
-  '// Generated by main.ts from the sealed snapshot: the radar\u2019s inputs, projected\n' +
-    '// compactly (dictionaries plus one delimited record per protocol, peers first).\n' +
-    '// dashboard/model.js parses this text; board.json was built from the same bytes.\n' +
-    `window.RADAR_INPUTS_TEXT = \`${inputsText}\`;\n`,
+  join(out, 'dashboard', 'b-inputs.js'),
+  '// Generated by main.ts from the sealed snapshot.\n' +
+    `window.RADAR_INPUTS_TEXT = \`${coreText}\`;\n`,
+);
+writeFileSync(
+  join(out, 'dashboard', 'e-inputs-rest.js'),
+  '// Generated by main.ts: the remaining token-recorded protocols, then screened-out slugs by rule (X lines).\n' +
+    `window.RADAR_INPUTS_REST_TEXT = \`${restText}\`;\n`,
 );
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
@@ -169,5 +188,5 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 const watchlistRows = board.filter((r: { watchlist: boolean }) => r.watchlist).length;
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows ranked (${watchlistRows} watchlist, ${board.length - watchlistRows} early)\n` +
-    `token radar: wrote board.json, dashboard/ (with generated z-inputs.js), screenshots/ (${shots.length} images) and dossier.json under ${out}\n`,
+    `token radar: wrote board.json, dashboard/ (with generated b-inputs.js and e-inputs-rest.js), screenshots/ (${shots.length} images) and dossier.json under ${out}\n`,
 );

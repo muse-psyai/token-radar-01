@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Token Launch Radar</title>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="masthead">
@@ -13,19 +13,18 @@
       <h1>Token Launch Radar</h1>
       <p class="tagline">Protocols that record no token yet, ranked by what a launch would be worth if their record stayed as it is.</p>
     </div>
-    <div class="stamp" id="stamp"></div>
+    <div class="stamp" data-el="stamp"></div>
   </div>
 </header>
 
 <main>
-  <section id="board-view">
-    <section class="model-strip" id="model-strip"></section>
-    <section class="catbars" id="catbars"></section>
+  <section data-el="board-view">
+    <section class="model-strip" data-el="model-strip"></section>
     <div class="controls">
-      <label>Search <input type="text" id="q" placeholder="Protocol name"></label>
-      <label>Category <select id="cat"></select></label>
+      <label>Search <input type="text" data-el="q" placeholder="Protocol name"></label>
+      <label>Category <select data-el="cat"></select></label>
       <label>Confidence
-        <select id="conf">
+        <select data-el="conf">
           <option value="all">Any</option>
           <option value="High">High</option>
           <option value="Medium">Medium</option>
@@ -33,7 +32,7 @@
         </select>
       </label>
       <label>Min. TVL
-        <select id="min-tvl">
+        <select data-el="min-tvl">
           <option value="0">Any</option>
           <option value="10000000">$10M</option>
           <option value="50000000">$50M (watchlist floor)</option>
@@ -42,7 +41,7 @@
         </select>
       </label>
       <label>Sort by
-        <select id="sort">
+        <select data-el="sort">
           <option value="rank">Implied value (rank)</option>
           <option value="tvl">TVL</option>
           <option value="change">7d change</option>
@@ -50,10 +49,11 @@
           <option value="name">Name A-Z</option>
         </select>
       </label>
-      <label class="check"><input type="checkbox" id="wl-only"> Watchlist only</label>
-      <span class="count" id="count"></span>
+      <label class="check"><input type="checkbox" data-el="wl-only"> Watchlist only</label>
+      <span class="count" data-el="count"></span>
     </div>
-    <table id="board">
+    <div class="wl-label" data-el="wl-label" hidden></div>
+    <table data-el="board">
       <thead>
         <tr>
           <th class="num sortable" data-sort="rank">#</th><th class="sortable" data-sort="name">Protocol</th><th>Category</th>
@@ -61,57 +61,64 @@
           <th class="num sortable" data-sort="multiple">Multiple</th><th class="num sortable" data-sort="rank">Implied value</th><th>Confidence</th>
         </tr>
       </thead>
-      <tbody id="rows"></tbody>
+      <tbody data-el="rows"></tbody>
     </table>
     <p class="hint">Select any row for the protocol's detail view: the model's working and its farm plan.</p>
-    <p class="subline" id="subline"></p>
+    <p class="subline" data-el="subline"></p>
+    <p class="subline" data-el="screened"></p>
   </section>
 
-  <section id="detail-view" hidden>
-    <button id="back" type="button">&larr; Back to the board</button>
-    <div id="detail"></div>
+  <section data-el="detail-view" hidden>
+    <button data-el="back" type="button">&larr; Back to the board</button>
+    <div data-el="detail"></div>
   </section>
 
-  <section id="live-view" hidden>
-    <button id="live-back" type="button">&larr; Back to the board</button>
-    <h2 class="live-title">Already trading: the token-recorded protocols</h2>
+  <section data-el="live-view" hidden>
+    <button data-el="live-back" type="button">&larr; Back to the board</button>
+    <h2 class="live-title">Token recorded: the protocols that already trade</h2>
     <p class="sub">These are not ranked - the market prices them already. The ones marked as peers supplied the
     market-cap / TVL ratios the board's multiples are built from; a recorded token with no usable market cap supplies none.</p>
     <div class="controls">
-      <label>Search <input type="text" id="lq" placeholder="Protocol or symbol"></label>
-      <span class="count" id="live-count"></span>
+      <label>Search <input type="text" data-el="lq" placeholder="Protocol or symbol"></label>
+      <span class="count" data-el="live-count"></span>
     </div>
-    <table id="live-table">
+    <table data-el="live-table">
       <thead>
         <tr><th>Protocol</th><th>Symbol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th>Model</th></tr>
       </thead>
-      <tbody id="live-rows"></tbody>
+      <tbody data-el="live-rows"></tbody>
     </table>
   </section>
 
   <section class="method">
     <h2>How the value is derived</h2>
     <p>Every protocol that records no token is valued the same way, from the snapshot's own figures only,
-    by the model in this page's own source (model.js) - the same file the entry's program runs, applied to
-    the inputs the page ships (z-inputs.js), so every number here can be recomputed from what you are reading.
-    A category's traded protocols give a market-cap / TVL ratio each; the board uses the category median,
-    shrunk toward the global median by the peer count, with ratios winsorised to [0.02, 4]. That multiple is
-    applied to the protocol's TVL, adjusted by its seven-day momentum (clamped, at most &plusmn;15%) and its
-    tokenless track record (up to +25% at three years). The detail view shows each row's working - the peers
-    behind the multiple, named when there are few enough to name - its peer band, and a confidence grade.</p>
+    by the model in this page's own source (a-model.js) - the same file the entry's program runs, applied to
+    the inputs the page ships (b-inputs.js and e-inputs-rest.js), so every number here can be recomputed
+    from what you are reading. A category's traded protocols give a market-cap / TVL ratio each; the board
+    uses the category median, shrunk toward the global median by the peer count, with ratios winsorised to
+    [0.02, 4]. That multiple is applied to the protocol's TVL, adjusted by its seven-day momentum (clamped,
+    at most &plusmn;15%) and its months tracked with no token (up to +25% at three years). The detail view
+    shows each row's working - the peers behind the multiple, named when there are few enough to name -
+    its peer band, and a confidence grade.</p>
     <p>The watchlist is the snapshot's own list: DefiLlama's selection, drawn at a $50M TVL floor. The board
-    applies the eligibility rule at every TVL instead, so it holds the watchlist members plus the early
-    protocols below the floor; the strip above counts coverage against the list itself. A wrapped, staked or
-    bridged product of a traded token, an exchange product and a later version of a listed protocol are kept
-    off the board at any size. An implied value is a claim about a launch that may never happen; it is not a
+    does not re-derive it; it applies the radar's own eligibility rule at every TVL and then counts coverage
+    against the list itself, in the strip above. The rule keeps off the board, at any size: products in
+    excluded categories (bridges, liquid staking and restaking, exchange products), a wrapped or staked
+    product of a traded token, an exchange's own product, and a later version of a listed protocol. The
+    screened-out protocols are accounted for under the board, by the first rule that caught each, and their
+    slugs ship in the inputs. An implied value is a claim about a launch that may never happen; it is not a
     prediction, and it is not financial advice.</p>
   </section>
 </main>
 
 <footer>Built from one sealed DefiLlama snapshot; the page reads no network. Farm plans are starting points - verify each protocol's official channels before depositing.</footer>
 
-<script src="z-inputs.js"></script>
-<script src="model.js"></script>
-<script src="app.js"></script>
+<script src="b-inputs.js"></script>
+<script src="e-inputs-rest.js"></script>
+<script src="y-parse.js"></script>
+<script src="a-model.js"></script>
+<script src="z-farms.js"></script>
+<script src="d-app.js"></script>
 </body>
 </html>
