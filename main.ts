@@ -214,8 +214,18 @@ writeFileSync(join(out, 'dashboard', 'f-app.js'), appSource.replace(stabilityLin
 // and the screened-out slugs.
 writeFileSync(
   join(out, 'dashboard', 'b-inputs.js'),
-  '// Blank P slugs derive from names. TVL, cap and 7d change x 10^4 are base36.\n' +
-    `window.RADAR_INPUTS_TEXT = \`${coreText}\`;\n`,
+  [
+    '// One record per line, pipe-separated fields after the record letter.',
+    '// A: snapshot date | TVL floor (USD) | screened-out count | numeric radix.',
+    '// C: category dictionary. H: chain dictionary. W: watchlist slugs.',
+    '// P: slug | name | category index | TVL | 7d change | listed day | chain indexes.',
+    '// L: name | symbol | category index | TVL | market cap | listed day | 7d change.',
+    '// Blank P slugs derive from names. Category and comma-separated chain indexes',
+    '// are zero-based decimal; category -1 means uncategorised.',
+    '// TVL and cap in USD, and 7d change in percentage points x 10^4, use base36',
+    '// integers (or =decimal). Listed day is base36 days since 2020-01-01 UTC.',
+    `window.RADAR_INPUTS_TEXT = \`${coreText}\`;`,
+  ].join('\n') + '\n',
 );
 writeFileSync(
   join(out, 'dashboard', 'e-inputs-rest.js'),
