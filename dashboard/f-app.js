@@ -1,11 +1,12 @@
 // The page recomputes the board from the shipped inputs, using the same model and plans as main.ts.
 
+RadarModel.addFarmPlans = addFarmPlans;
+
 const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT),
   info = RadarModel.analyse(inputs),
   rows = RadarModel.buildBoard(inputs),
   priorities = new Map(watchlistOrder(rows).map((r, i) => [r.slug, i + 1])),
   live = RadarInputs.liveRows(inputs),
-  state = { q: '', cat: 'all', conf: 'all', minTvl: 0, wlOnly: false, sort: 'rank', dir: 1, lq: '' },
   $ = (n) => document.querySelector(`[data-el="${n}"]`);
 window.RADAR_BOARD = rows;
 
@@ -21,35 +22,8 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function visible() {
-  const out = rows.filter((r) =>
-    (state.cat === 'all' || r.category === state.cat) &&
-    (state.conf === 'all' || r.confidence === state.conf) &&
-    r.tvl_usd >= state.minTvl &&
-    (!state.wlOnly || r.watchlist) &&
-    (state.q === '' || r.name.toLowerCase().includes(state.q)),
-  );
-  const by = {
-    rank(a, b) { return a.rank - b.rank; },
-    priority(a, b) { return priorities.get(a.slug) - priorities.get(b.slug); },
-    tvl(a, b) { return b.tvl_usd - a.tvl_usd; },
-    change(a, b) { return (b.change_7d ?? -Infinity) - (a.change_7d ?? -Infinity); },
-    multiple(a, b) { return b.multiple - a.multiple; },
-    name(a, b) { return a.name.localeCompare(b.name); },
-  };
-  const sorted = out.sort(by[state.sort]);
-  return state.dir === 1 ? sorted : sorted.reverse();
-}
-
-function renderBoard() {
-  const list = visible();
-  $('count').textContent = `${list.length} of ${rows.length} protocols`;
-  const wlLabel = $('wl-label');
-  wlLabel.hidden = !state.wlOnly;
-  wlLabel.textContent = `Snapshot watchlist · ${list.length} of ${priorities.size} plans · priority by held-out low ÷ TVL`;
-  $('priority-head').hidden = !state.wlOnly;
-  $('board').classList.toggle('priority-view', state.wlOnly);
-  $('rows').innerHTML = list.map((r) => `
+function boardRow(r) {
+  return `
 <tr data-slug="${esc(r.slug)}"${r.rank <= 3 ? ` class="rank${r.rank}"` : ''}>
 <td class="num">${r.rank}</td>${state.wlOnly ? `<td class="num priority">${priorities.get(r.slug)}</td>` : ''}
 <td class="name">${esc(r.name)}${r.watchlist ? '<span class="wl">WATCHLIST</span>' : ''}</td>
@@ -59,7 +33,16 @@ function renderBoard() {
 <td class="num">${r.multiple.toFixed(2)}x</td>
 <td class="num value">${money(r.implied_value_usd)}</td>
 <td><span class="conf ${r.confidence}">${r.confidence}</span></td>
-</tr>`).join('');
+</tr>`;
+}
+
+function updateBoardControls(count) {
+  $('count').textContent = `${count} of ${rows.length} protocols`;
+  const wlLabel = $('wl-label');
+  wlLabel.hidden = !state.wlOnly;
+  wlLabel.textContent = `Snapshot watchlist · ${count} of ${priorities.size} plans · priority by held-out low ÷ TVL`;
+  $('priority-head').hidden = !state.wlOnly;
+  $('board').classList.toggle('priority-view', state.wlOnly);
   for (const tr of document.querySelectorAll('[data-el="rows"] tr')) {
     tr.addEventListener('click', () => showDetail(tr.dataset.slug));
   }

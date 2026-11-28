@@ -1,13 +1,6 @@
-// The token launch radar's model, shared by the page and the program (main.ts):
-// both load this same file, so the page's values are computed here from the
-// shipped inputs (b-inputs.js, e-inputs-rest.js; parsed by y-parse.js).
-//   peers    = token-recorded protocols with a usable cap (128 on this snapshot)
-//   curve    = Theil-Sen fit of log(market cap) on log(TVL) over the peers
-//   momentum = 1 + clamp(change_7d, -30, +30) / 200 (0.85-1.15; none: 1)
-//   maturity = 1 + min(months tracked, 36) / 144    (1.00-1.25; none: 1)
-//   implied  = round(curve(TVL) x momentum x maturity), at least $1
-// Rows also carry a held-out range (c-validate.js) and a peer-density grade.
-// No name is special-cased.
+// Theil-Sen log(cap) on log(TVL), 128 peers. Implied: round(curve x factors), min $1.
+// Momentum 1+clamp(change_7d,-30,+30)/200 (0.85-1.15; none 1).
+// Maturity 1+min(months,36)/144 (1.00-1.25; none 1).
 // On this snapshot: 201/201 ranked; 40/40 watchlist plans; 128 peers off-board.
 // #1 Steakhouse Financial $118.2M (held-out range $33.9M-$412.0M);
 // Median peer-cap error 3.48x vs 5.15x baseline; train-only range covers 17/32 later peers.
