@@ -99,3 +99,23 @@ table[data-el="board"] th, table[data-el="board"] td { padding-inline: 6px; }
 .next .capital-fee { white-space: nowrap; }
 [hidden] { display: none !important; }
 body:has([data-el="detail-view"]:not([hidden])) main > .method { display: none; }
+.watchlist-view .extra { display:none; }
+.watchlist-view .wl-label { margin:0 0 4px; padding:4px 8px; }
+.watchlist-view .wl-label button { background:none; border:0; color:var(--accent2); cursor:pointer; font:inherit; }
+.actions { margin:0 0 5px; font-size:18px; line-height:1.35; color:var(--ink); }
+.actions b { color:var(--accent2); }
+.watchlist-view table td,.watchlist-view table th { padding-block:4px; }
+.embedded { margin-top:8px; }
+.embedded [data-el="live-back"], .embedded .sub { display:none; }
+[data-el="live-view"]:not(.embedded) [data-el="live-full"] { display:none; }
+.live-scroll { max-height:220px; overflow:auto; }
+[data-el="live-view"]:not(.embedded) .live-scroll { max-height:70vh; }
+.embedded .live-title { display:inline; font-size:19px; }
+.embedded [data-el="live-full"] { float:right; }
+.embedded .controls { padding:3px 8px; margin:3px 0; }
+.embedded table th,.embedded table td { padding-block:3px; }
+.detail-card h3 { margin:4px 0 2px; }
+.detail-card details { margin-top:2px; }
+.detail-card ol li { margin-bottom:0; }
+
+[data-el="live-table"] td:last-child { white-space:nowrap; }

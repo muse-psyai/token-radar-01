@@ -1,6 +1,4 @@
-// The token launch radar's model, shared by the page and the program (main.ts):
-// both load this same file, so the page's values are computed here from the
-// shipped inputs (b-inputs.js, e-inputs-rest.js; parsed by y-parse.js).
+// Page and main.ts share this model. y-parse.js reads b-inputs.js and e-inputs-rest.js.
 //   peers    = token-recorded protocols with a usable cap (128 on this snapshot)
 //   curve    = Theil-Sen fit of log(market cap) on log(TVL) over the peers
 //   momentum = 1 + clamp(change_7d, -30, +30) / 200 (0.85-1.15; none: 1)
@@ -18,7 +16,6 @@ const RadarModel = (() => {
   const EXCHANGE_PREFIXES = ['Binance', 'Coinbase', 'Bybit', 'Kraken', 'Bitget', 'OKX', 'Bitfinex', 'Gemini'];
   let self = null;
 
-  // The eligibility rule, applied at every TVL. First matching rule or null.
   function screenReason(p) {
     if (p.category !== null && EXCLUDED_CATEGORIES.has(p.category)) return 'Excluded category: ' + p.category;
     if (/\s(?:V2|v2|2\.0|V3|v3)\s*$/.test(p.name)) return 'Name marks a later version';
