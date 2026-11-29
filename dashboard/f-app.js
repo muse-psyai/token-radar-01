@@ -4,15 +4,16 @@
 // program runs - and window.RADAR_BOARD exposes the rows it computed, for
 // checking against the program's board.json. No network.
 
-const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT),
-  info = RadarModel.analyse(inputs),
-  rows = RadarModel.buildBoard(inputs),
-  live = RadarInputs.liveRows(inputs),
+const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT);
+const info = RadarModel.analyse(inputs);
+RadarModel.preparePlans(inputs);
+const rows = RadarModel.buildBoard(inputs);
+const live = RadarInputs.liveRows(inputs),
   state = { q: '', cat: 'all', conf: 'all', minTvl: 0, wlOnly: false, sort: 'rank', dir: 1, lq: '' },
   $ = (n) => document.querySelector(`[data-el="${n}"]`);
 window.RADAR_BOARD = rows;
 
-function money(v) {
+ function money(v) {
   if (v === null || v === undefined) return '<span class="muted">not recorded</span>';
   if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
   if (v >= 1e6) return `$${(v / 1e6).toFixed(1)}M`;
@@ -20,7 +21,7 @@ function money(v) {
   return `$${v}`;
 }
 
-function esc(s) {
+ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
@@ -32,24 +33,25 @@ function visible() {
     (!state.wlOnly || r.watchlist) &&
     (state.q === '' || r.name.toLowerCase().includes(state.q)),
   );
-  const by = { rank: (a, b) => a.rank - b.rank, tvl: (a, b) => b.tvl_usd - a.tvl_usd, change: (a, b) => (b.change_7d ?? -Infinity) - (a.change_7d ?? -Infinity), multiple: (a, b) => b.multiple - a.multiple, name: (a, b) => a.name.localeCompare(b.name) }[state.sort];
-  const sorted = out.sort(by);
+  const by = { rank: (a, b) => a.rank - b.rank, tvl: (a, b) => b.tvl_usd - a.tvl_usd, change: (a, b) => (b.change_7d ?? -Infinity) - (a.change_7d ?? -Infinity), multiple: (a, b) => b.multiple - a.multiple, name: (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0, priority: (a, b) => (RadarModel.planRows.get(a.slug).priority || Infinity) - (RadarModel.planRows.get(b.slug).priority || Infinity) }[state.sort];
+  const sorted = out.sort((a, b) => by(a, b) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
   return state.dir === 1 ? sorted : sorted.reverse();
 }
 
 function renderBoard() {
   const list = visible();
+  $('next-head').hidden = !state.wlOnly;
   $('count').textContent = `${list.length} of ${rows.length} protocols`;
   const wlLabel = $('wl-label');
   if (state.wlOnly) {
     wlLabel.hidden = false;
-    wlLabel.textContent = `Snapshot watchlist · ${list.length} of ${rows.length} ranked protocols - original ranks kept`;
+    wlLabel.textContent = `Watchlist only · ${list.length} of ${rows.length} · original board ranks · ${state.sort === 'rank' ? 'implied value' : state.sort} ${state.dir === 1 ? 'descending' : 'ascending'}`;
   } else {
     wlLabel.hidden = true;
   }
   $('rows').innerHTML = list.map((r) => `
 <tr data-slug="${esc(r.slug)}"${r.rank <= 3 ? ` class="rank${r.rank}"` : ''}>
-<td class="num">${r.rank}</td>
+<td class="num">${r.rank}${state.sort === 'priority' ? ` <span class="priority">(priority ${RadarModel.planRows.get(r.slug).priority || '-'})</span>` : ''}</td>
 <td class="name">${esc(r.name)}${r.watchlist ? '<span class="wl">WATCHLIST</span>' : ''}</td>
 <td>${esc(r.category ?? 'Uncategorised')}</td>
 <td class="num">${money(r.tvl_usd)}</td>
@@ -57,6 +59,7 @@ function renderBoard() {
 <td class="num">${r.multiple.toFixed(2)}x</td>
 <td class="num value">${money(r.implied_value_usd)}</td>
 <td><span class="conf ${r.confidence}">${r.confidence}</span></td>
+${state.wlOnly ? `<td class="next">${esc(RadarModel.planNumbers(r).decision)} · $${RadarModel.planNumbers(r).low}/$${RadarModel.planNumbers(r).fee}</td>` : ''}
 </tr>`).join('');
   for (const tr of document.querySelectorAll('[data-el="rows"] tr')) {
     tr.addEventListener('click', () => showDetail(tr.dataset.slug));
@@ -88,12 +91,12 @@ function renderLive() {
 }
 
 // Detail-view context: the category's traded peers, and the nearest in size.
-function categoryPeers(category) {
+ function categoryPeers(category) {
   return RadarModel.peerPoints(inputs).filter((p) => p.category === category)
     .map((p) => ({ name: p.name, tvl: p.tvl, mcap: p.mcap, ratio: p.mcap / p.tvl }))
     .sort((a, b) => a.ratio - b.ratio);
 }
-function nearestPeers(tvl, k) {
+ function nearestPeers(tvl, k) {
   return RadarModel.peerPoints(inputs)
     .map((p) => ({ name: p.name, tvl: p.tvl, mcap: p.mcap, ratio: p.mcap / p.tvl, d: Math.abs(Math.log(p.tvl / tvl)) }))
     .sort((a, b) => a.d - b.d).slice(0, k);
@@ -113,61 +116,31 @@ RadarModel.deletionRange = (inputs, tvl, factors) => {
 };
 
 function workedHtml(r) {
-  const mom = RadarModel.momentumFactor(r.change_7d);
-  const mat = RadarModel.maturityFactor(r.months_listed);
-  const fit = info.fit;
-  const curve = info.anchor100 * Math.pow(r.tvl_usd / 100000000, fit.slope);
-  const cat = esc(r.category ?? 'uncategorised');
-  const catPeers = categoryPeers(r.category);
-  let contextLine;
-  if (catPeers.length === 0) {
-    contextLine = `No traded protocol in the ${cat} category has a usable market cap in the snapshot, so no category evidence stands behind this row at all - the curve, fitted across every category, is the whole of it.`;
-  } else if (catPeers.length <= 4) {
-    const named = catPeers.map((p) => `${esc(p.name)} at ${p.ratio.toFixed(2)}x (TVL ${money(p.tvl)})`).join(', ');
-    contextLine = catPeers.length === 1
-      ? `For context, the ${cat} category's only traded peer is ${named}. A constant category multiple would carry that one ratio to any size; the curve instead asks what a protocol of this TVL is worth across all ${info.pts.length} peers, because a multiple observed at one size does not survive unchanged at another.`
-      : `For context, the ${cat} category's traded peers are ${named}. The curve does not use their median: it asks what a protocol of this TVL is worth across all ${info.pts.length} peers, because a multiple observed at one size does not survive unchanged at another.`;
-  } else {
-    const med = catPeers[Math.floor(catPeers.length / 2)].ratio;
-    contextLine = `For context, the ${cat} category has ${catPeers.length} traded peers, median ratio ${med.toFixed(2)}x. The curve does not use that median: it asks what a protocol of this TVL is worth across all ${info.pts.length} peers, because a multiple observed at one size does not survive unchanged at another.`;
-  }
-  const near = nearestPeers(r.tvl_usd, 3)
-    .map((p) => `${esc(p.name)} (TVL ${money(p.tvl)}, cap ${money(p.mcap)})`).join(', ');
-  const del = RadarModel.deletionRange(inputs, r.tvl_usd, mom * mat);
-  return `
-<h3>How this value is derived</h3>
-<p>The model is one size curve over all ${info.pts.length} traded peers - a Theil-Sen fit of log market cap on log TVL (median pairwise slope ${fit.slope.toFixed(3)}), worth ${money(info.anchor100)} at $100M of TVL. Ten times the TVL multiplies the value by about ${Math.pow(10, fit.slope).toFixed(1)}x, not ten times, so the multiple shrinks as size grows: at this row's TVL it is ${r.multiple.toFixed(2)}x.</p>
-<p class="work-line">Curve: ${money(info.anchor100)} x (TVL ${money(r.tvl_usd)} / $100M)^${fit.slope.toFixed(3)} = ${money(Math.round(curve))}.</p>
-<p class="work-line">Value: curve ${money(Math.round(curve))} x momentum ${mom.toFixed(3)} x maturity ${mat.toFixed(3)} = ${money(r.implied_value_usd)}.</p>
-<p class="work-line">Tested whole - curve, momentum and maturity together, each peer predicted from a fit made without it - this formula's leave-one-out median error is ${info.looFullCurve.toFixed(2)}x, against ${info.looFullInc.toFixed(2)}x for the category-multiple model it replaced; on the ${info.splitTest} peers listed on or after ${esc(info.splitDate)} it is ${info.tsFullCurve.toFixed(2)}x against ${info.tsFullInc.toFixed(2)}x.</p>
-<p>${contextLine}</p>
-<p>Nearest peers by size: ${near}. The range above applies the central half of the full formula's leave-one-out ratios: half of the peers' actual caps ran from ${info.bandQ1.toFixed(2)}x to ${info.bandQ3.toFixed(2)}x of their predictions. Peer density is ${r.confidence} - ${r.peers} traded peers sit within x1.5 of this TVL. The grade counts local evidence for the curve, not accuracy: on this snapshot the densest group is not the most accurate one.</p>
-<p class="work-note">Refitting the curve without each peer in turn puts this value between ${money(Math.round(del.min))} and ${money(Math.round(del.max))} - no single peer carries it, and that spread is far narrower than the held-out range above: a rank can be sturdier than the dollar figure on it.</p>`;
+  const peers = nearestPeers(r.tvl_usd, 3).map(p => `${esc(p.name)} (TVL ${money(p.tvl)}, cap ${money(p.mcap)})`).join(', ');
+  const category = categoryPeers(r.category);
+  const del = RadarModel.deletionRange(inputs, r.tvl_usd, RadarModel.momentumFactor(r.change_7d) * RadarModel.maturityFactor(r.months_listed));
+  return `<p>Nearest peers: ${peers}. ${esc(r.category ?? 'Uncategorised')} has ${category.length} peers; their median ratio is ${category.length ? category[Math.floor(category.length / 2)].ratio.toFixed(2) + 'x' : 'unavailable'}. The size curve uses all ${info.pts.length} peers, not that category median.</p>
+<p>Refitting without each peer gives ${money(Math.round(del.min))}–${money(Math.round(del.max))}. This is a sensitivity range, not a held-out band; rankings can change when peers are removed.</p>`;
 }
 
 function showDetail(slug) {
   const r = rows.find((x) => x.slug === slug);
   if (!r) return;
   const months = r.months_listed === null ? 'not recorded' : `${r.months_listed} months`;
+  const mom = RadarModel.momentumFactor(r.change_7d), mat = RadarModel.maturityFactor(r.months_listed);
+  const curve = RadarModel.curveAt(info.fit, r.tvl_usd);
+  const change = r.change_7d === null ? 'not recorded' : `${r.change_7d >= 0 ? '+' : ''}${r.change_7d}%`;
   $('detail').innerHTML = `
 <div class="detail-card">
 <h2>${esc(r.name)}${r.watchlist ? '<span class="wl">WATCHLIST</span>' : ''}</h2>
-<p class="sub">Rank #${r.rank} of ${rows.length} &middot; ${esc(r.category ?? 'Uncategorised')} &middot; records no token in the snapshot</p>
-<div class="facts">
-<div class="fact"><b>${money(r.implied_value_usd)}</b><span>Implied value</span></div>
-<div class="fact"><b>${money(r.band_low_usd)} - ${money(r.band_high_usd)}</b><span>Held-out range (central half)</span></div>
-<div class="fact"><b>${money(r.tvl_usd)}</b><span>TVL</span></div>
-<div class="fact"><b>${r.change_7d === null ? '-' : `${r.change_7d >= 0 ? '+' : ''}${r.change_7d.toFixed(1)}%`}</b><span>7d TVL change</span></div>
-<div class="fact"><b>${r.multiple.toFixed(2)}x</b><span>Curve multiple at this TVL</span></div>
-<div class="fact"><b>${months}</b><span>Months tracked, no token</span></div>
-</div>
-<div class="bandbar">
-<div class="bb-track"><span class="bb-marker" style="left:${(r.band_high_usd - r.band_low_usd) > 0 ? Math.max(0, Math.min(100, ((r.implied_value_usd - r.band_low_usd) / (r.band_high_usd - r.band_low_usd)) * 100)).toFixed(1) : 50}%"></span></div>
-<div class="bb-labels"><span>Held-out low ${money(r.band_low_usd)}</span><b>Implied ${money(r.implied_value_usd)}</b><span>Held-out high ${money(r.band_high_usd)}</span></div>
-</div>
-${workedHtml(r)}
+<p class="sub">Rank #${r.rank} of ${rows.length} · ${esc(r.category ?? 'Uncategorised')} · records no token</p>
+<p>TVL $${r.tvl_usd.toLocaleString('en-US')} · 7d ${change} · ${months} tracked</p>
+<p class="work-line">curve ${money(Math.round(curve))} × momentum ${mom.toFixed(3)} × maturity ${mat.toFixed(3)} = ${money(r.implied_value_usd)}</p>
+<p class="work-line">Held-out band ${money(r.band_low_usd)}–${money(r.band_high_usd)}</p>
+<p>Density ${r.confidence} (${r.peers} peers) · median error ${info.looFullCurve.toFixed(2)}× vs ${info.looFullInc.toFixed(2)}× baseline · split ${info.splitTrain}/${info.splitTest}, calibration ${info.calibCover}/${info.splitTest}</p>
 <h3>Farm plan</h3>
-<ol>${r.farm_steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+<ol>${r.farm_steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
+<details><summary>Methodology</summary>${workedHtml(r)}</details>
 </div>`;
   $('board-view').hidden = true;
   $('live-view').hidden = true;
@@ -175,11 +148,11 @@ ${workedHtml(r)}
   window.scrollTo(0, 0);
 }
 
-function show(view) {
+ function show(view) {
   for (const v of ['board-view', 'detail-view', 'live-view']) $(v).hidden = v !== view;
   if (view !== 'board-view') window.scrollTo(0, 0);
 }
-function init() {
+ function init() {
   $('stamp').innerHTML = `Snapshot ${esc(inputs.as_of)}<br>${inputs.pre.length + inputs.live.length + inputs.screened_count} protocols scanned`;
   const wl = rows.filter((r) => r.watchlist).length;
   const total = rows.reduce((s, r) => s + r.implied_value_usd, 0);
@@ -189,7 +162,7 @@ function init() {
 <div class="stat"><b>${wl}/${inputs.watchlist.length}</b><span>snapshot watchlist members ranked</span></div>
 <div class="stat"><b>${money(total)}</b><span>combined implied value</span></div>
 <div class="stat"><b>${money(rows[0].implied_value_usd)}</b><span>top of the board: ${esc(rows[0].name)}</span></div>
-<button class="stat statbtn" data-el="stat-live" type="button"><b>${live.length}</b><span>protocols with a token recorded - the size curve is fitted to ${peerCount} of them - open the list</span></button>`;
+<button class="stat statbtn" data-el="stat-live" type="button"><b>${live.length} token-recorded</b><span>${peerCount} used for fit</span></button>`;
   $('stat-live').addEventListener('click', () => show('live-view'));
   const aboveFloor = rows.filter((r) => !r.watchlist && r.tvl_usd >= inputs.floor_usd).length;
   const belowFloor = rows.length - wl - aboveFloor;

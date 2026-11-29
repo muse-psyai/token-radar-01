@@ -47,6 +47,7 @@
           <option value="change">7d change</option>
           <option value="multiple">Curve multiple</option>
           <option value="name">Name A-Z</option>
+          <option value="priority">Watchlist priority (low / TVL)</option>
         </select>
       </label>
       <label class="check"><input type="checkbox" data-el="wl-only"> Watchlist only</label>
@@ -58,7 +59,7 @@
         <tr>
           <th class="num sortable" data-sort="rank">#</th><th class="sortable" data-sort="name">Protocol</th><th>Category</th>
           <th class="num sortable" data-sort="tvl">TVL</th><th class="num sortable" data-sort="change">7d</th>
-          <th class="num sortable" data-sort="multiple">Multiple</th><th class="num sortable" data-sort="rank">Implied value</th><th>Peer density</th>
+          <th class="num sortable" data-sort="multiple">Multiple</th><th class="num sortable" data-sort="rank">Implied value</th><th>Peer density</th><th data-el="next-head" hidden>Next step</th>
         </tr>
       </thead>
       <tbody data-el="rows"></tbody>
@@ -126,7 +127,8 @@
 <script src="y-parse.js"></script>
 <script src="a-model.js"></script>
 <script src="c-validate.js"></script>
+<script src="d-plan.js"></script>
 <script src="z-farms.js"></script>
-<script src="d-app.js"></script>
+<script src="f-app.js"></script>
 </body>
 </html>
