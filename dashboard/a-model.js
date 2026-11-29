@@ -8,8 +8,8 @@
 //   implied  = round(curve(TVL) x momentum x maturity), at least $1
 // Rows also carry a held-out range (c-validate.js) and a peer-density grade.
 // No name is special-cased.
-// screenReason uses category/exchange-prefix rules for eligibility only; no name enters valuation.
-// On this snapshot: 201/201 ranked; 40/40 watchlist; 128 peers off-board.
+// Category and name rules only decide radar eligibility.
+// 201/201 ranked, 40/40 watchlist, 128 peers off-board.
 // #1 Steakhouse Financial $118.2M (held-out $33.9M-$412.0M);
 // held-out error 3.48x vs 5.15x baseline.
 const RadarModel = (() => {

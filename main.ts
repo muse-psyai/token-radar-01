@@ -153,12 +153,12 @@ const info = RadarModel.analyse(inputs);
 const top = board[0]!;
 const millions = (value: number): string => `$${(value / 1e6).toFixed(1)}M`;
 const results = [
-  `// On this snapshot: ${board.length}/${eligible.length} ranked; ${board.filter((r: {watchlist: boolean}) => r.watchlist).length}/${snapshot.watchlist.length} watchlist; ${info.pts.length} peers off-board.`,
+  `// ${board.length}/${eligible.length} ranked, ${board.filter((r: {watchlist: boolean}) => r.watchlist).length}/${snapshot.watchlist.length} watchlist, ${info.pts.length} peers off-board.`,
   `// #${top.rank} ${top.name} ${millions(top.implied_value_usd)} (held-out ${millions(top.band_low_usd)}-${millions(top.band_high_usd)});`,
   `// held-out error ${info.looFullCurve.toFixed(2)}x vs ${info.looFullInc.toFixed(2)}x baseline.`,
 ].join('\n');
 const modelSource = readFileSync(join(here, 'dashboard', 'a-model.js'), 'utf8');
-const resultsBlock = /^\/\/ On this snapshot:.*\n\/\/ .*\n\/\/ .*(?=\nconst RadarModel)/m;
+const resultsBlock = /^\/\/ \d+\/\d+ ranked, .*\n\/\/ .*\n\/\/ .*(?=\nconst RadarModel)/m;
 assert.equal(modelSource.match(resultsBlock)?.[0], results, 'a-model.js snapshot results');
 assert.deepEqual(inputs.pre.map((r: unknown[]) => r[0]), eligible.map(r => r[0]), 'slug round trip');
 

@@ -55,10 +55,10 @@ function farmSteps(p) {
   const [commit, use] = (farmActions[p.category] || farmActions.general).split('|');
   const priority = r.priority ? ` Priority #${r.priority} of ${FarmModel.watchCount}; low / TVL ${r.ratio.toFixed(3)}x.` : '';
   return [
-    `Verify. Find ${p.name}'s official route, accepted asset and withdrawal terms. Stop with $0 if unresolved after 10 minutes.`,
-    `Commit. ${commit}; start with a small test, then ${capital} of working capital.`,
+    `Verify. Find ${p.name}'s official route${p.chains.length ? ` on ${p.chains[0]}` : ''}, accepted asset and withdrawal terms. Stop with $0 if unresolved after 10 minutes.`,
+    `Commit. Test first. Scale toward ${capital} only after the Use check clears. ${commit}.`,
     `Use. ${use}. ${n.decision}${p.change_7d !== null && p.change_7d < 0 ? " next week" : ""}. Allow 15 minutes per review.`,
-    `Plan block. Capital ${capital}; cumulative deposit, test, use and withdrawal costs capped at ${fmt(n.fee)}. At least 8 weeks; exit on halved TVL, wind-down or rule-out.${priority}`,
+    `Plan block. Capital ${capital}; cumulative deposit, test, use and withdrawal costs capped at ${fmt(n.fee)}. Plan 8+ weeks. Hold at half TVL. Withdraw on wind-down or official rule-out.${priority}`,
     'Record. Keep a dated log of deposits, withdrawals, balances and fees (5 minutes weekly). No reward terms are published in this snapshot.',
     `Exit. Stop adding at or below TVL ${fmt(n.stop)}. Withdraw on wind-down or official rule-out; claim only if officially announced, via the official page.`,
   ];

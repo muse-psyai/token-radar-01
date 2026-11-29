@@ -94,6 +94,8 @@ body:has([data-el="detail-view"]:not([hidden])) h1 {
 .detail-card ol { font-size: 16px; line-height: 1.45; }
 .detail-card ol li { margin-bottom: 3px; }
 .detail-card details { margin-top: 8px; }
-.next { font-size: 14px; min-width: 165px; }
+table[data-el="board"] th, table[data-el="board"] td { padding-inline: 6px; }
+.next { font-size: 20px; font-weight: 600; line-height: 1.15; min-width: 190px; }
+.next .capital-fee { white-space: nowrap; }
 [hidden] { display: none !important; }
 body:has([data-el="detail-view"]:not([hidden])) main > .method { display: none; }

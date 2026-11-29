@@ -41,11 +41,15 @@ function visible() {
 function renderBoard() {
   const list = visible();
   $('next-head').hidden = !state.wlOnly;
+  $('rank-head').dataset.sort = state.sort === 'priority' ? 'priority' : 'rank';
+  $('rank-head').textContent = state.sort === 'priority' ? 'Priority' : '#';
   $('count').textContent = `${list.length} of ${rows.length} protocols`;
+  const ascending = state.dir === 1 ? ['name', 'priority'].includes(state.sort) : !['name', 'priority'].includes(state.sort);
+  const direction = state.sort === 'name' ? (ascending ? 'A–Z' : 'Z–A') : state.sort === 'priority' ? (ascending ? '#1 first' : '#1 last') : (ascending ? 'ascending' : 'descending');
   const wlLabel = $('wl-label');
   if (state.wlOnly) {
     wlLabel.hidden = false;
-    wlLabel.textContent = `Watchlist only · ${list.length} of ${rows.length} · original board ranks · ${state.sort === 'rank' ? 'implied value' : state.sort} ${state.dir === 1 ? 'descending' : 'ascending'}`;
+    wlLabel.textContent = `Watchlist only · ${list.length} of ${rows.length} · original board ranks · ${state.sort === 'rank' ? 'implied value' : state.sort} ${direction}`;
   } else {
     wlLabel.hidden = true;
   }
@@ -59,7 +63,7 @@ function renderBoard() {
 <td class="num">${r.multiple.toFixed(2)}x</td>
 <td class="num value">${money(r.implied_value_usd)}</td>
 <td><span class="conf ${r.confidence}">${r.confidence}</span></td>
-${state.wlOnly ? `<td class="next">${esc(RadarModel.planNumbers(r).decision)} · $${RadarModel.planNumbers(r).low}/$${RadarModel.planNumbers(r).fee}</td>` : ''}
+${state.wlOnly ? `<td class="next"><span>${esc(RadarModel.planNumbers(r).decision)}</span><br><span class="capital-fee">$${RadarModel.planNumbers(r).low}/$${RadarModel.planNumbers(r).fee}</span></td>` : ''}
 </tr>`).join('');
   for (const tr of document.querySelectorAll('[data-el="rows"] tr')) {
     tr.addEventListener('click', () => showDetail(tr.dataset.slug));
@@ -70,7 +74,7 @@ ${state.wlOnly ? `<td class="next">${esc(RadarModel.planNumbers(r).decision)} ·
     if (th.dataset.sort === state.sort) {
       const s = document.createElement('span');
       s.className = 'arrow';
-      s.textContent = state.dir === 1 ? ' ▾' : ' ▴';
+      s.textContent = ascending ? ' ▴' : ' ▾';
       th.appendChild(s);
     }
   }
@@ -119,7 +123,7 @@ function workedHtml(r) {
   const peers = nearestPeers(r.tvl_usd, 3).map(p => `${esc(p.name)} (TVL ${money(p.tvl)}, cap ${money(p.mcap)})`).join(', ');
   const category = categoryPeers(r.category);
   const del = RadarModel.deletionRange(inputs, r.tvl_usd, RadarModel.momentumFactor(r.change_7d) * RadarModel.maturityFactor(r.months_listed));
-  return `<p>Nearest peers: ${peers}. ${esc(r.category ?? 'Uncategorised')} has ${category.length} peers; their median ratio is ${category.length ? category[Math.floor(category.length / 2)].ratio.toFixed(2) + 'x' : 'unavailable'}. The size curve uses all ${info.pts.length} peers, not that category median.</p>
+  return `<p>Nearest peers: ${peers}. ${esc(r.category ?? 'Uncategorised')} has ${category.length} peers${category.length === 1 ? ` (${esc(category[0].name)})` : ''}; their median ratio is ${category.length ? RadarModel.median(category.map(p => p.ratio)).toFixed(2) + 'x' : 'unavailable'}. The size curve uses all ${info.pts.length} peers, with ${money(info.anchor100)} at $100M TVL and slope ${info.fit.slope.toFixed(5)}.</p>
 <p>Refitting without each peer gives ${money(Math.round(del.min))}–${money(Math.round(del.max))}. This is a sensitivity range, not a held-out band; rankings can change when peers are removed.</p>`;
 }
 
@@ -129,15 +133,22 @@ function showDetail(slug) {
   const months = r.months_listed === null ? 'not recorded' : `${r.months_listed} months`;
   const mom = RadarModel.momentumFactor(r.change_7d), mat = RadarModel.maturityFactor(r.months_listed);
   const curve = RadarModel.curveAt(info.fit, r.tvl_usd);
+  const nearest = nearestPeers(r.tvl_usd, 1)[0];
+  let curveText = money(Math.round(curve)), momText = mom.toFixed(3), matText = mat.toFixed(3);
+  const curveNumber = Number(curveText.slice(1, -1)) * ({B: 1e9, M: 1e6, K: 1e3}[curveText.slice(-1)] || 1);
+  if (money(Math.round(curveNumber * Number(momText) * Number(matText))) !== money(r.implied_value_usd)) {
+    curveText = `$${(curve / 1e6).toFixed(3)}M`; momText = mom.toFixed(5); matText = mat.toFixed(5);
+  }
   const change = r.change_7d === null ? 'not recorded' : `${r.change_7d >= 0 ? '+' : ''}${r.change_7d}%`;
   $('detail').innerHTML = `
 <div class="detail-card">
 <h2>${esc(r.name)}${r.watchlist ? '<span class="wl">WATCHLIST</span>' : ''}</h2>
 <p class="sub">Rank #${r.rank} of ${rows.length} · ${esc(r.category ?? 'Uncategorised')} · records no token</p>
 <p>TVL $${r.tvl_usd.toLocaleString('en-US')} · 7d ${change} · ${months} tracked</p>
-<p class="work-line">curve ${money(Math.round(curve))} × momentum ${mom.toFixed(3)} × maturity ${mat.toFixed(3)} = ${money(r.implied_value_usd)}</p>
+<p class="work-line">curve ${curveText} × momentum ${momText} × maturity ${matText} = ${money(r.implied_value_usd)}</p>
 <p class="work-line">Held-out band ${money(r.band_low_usd)}–${money(r.band_high_usd)}</p>
 <p>Density ${r.confidence} (${r.peers} peers) · median error ${info.looFullCurve.toFixed(2)}× vs ${info.looFullInc.toFixed(2)}× baseline · split ${info.splitTrain}/${info.splitTest}, calibration ${info.calibCover}/${info.splitTest}</p>
+<p>Nearest by TVL · ${esc(nearest.name)} · TVL ${money(nearest.tvl)} · cap ${money(nearest.mcap)}</p>
 <h3>Farm plan</h3>
 <ol>${r.farm_steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
 <details><summary>Methodology</summary>${workedHtml(r)}</details>
