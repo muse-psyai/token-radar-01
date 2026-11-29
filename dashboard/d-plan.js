@@ -12,11 +12,7 @@ function planNumbers(p) {
   const high = r.priority ? low : ranges[t][1], fee = Math.min(old, Math.floor(low/10));
   const c = p.change_7d, weeks = c <= -10 ? 2 : c < 0 ? 1 : 0;
   const phase = c === null ? 'observe' : ['test', 'wait', 'pause'][weeks];
-  const move = Math.abs(c) < 0.05 ? 'less than 0.1' : Math.abs(c).toFixed(1);
-  return {low, high, fee, stop: Math.floor(v/2), phase,
-    decision: c === null ? 'Log a second weekly TVL.' :
-      weeks ? `TVL fell ${move}%. Wait for ${weeks === 1 ? 'a flat or rising week' : 'two flat or rising weeks in a row'}.` :
-      `${c ? `TVL rose ${move}%. ` : ''}Test the exit only if total costs are $${fee} or less.`};
+  return {low, high, fee, stop: Math.floor(v/2), phase, weeks};
 }
 PM.planNumbers = planNumbers;
 if (typeof module !== 'undefined') module.exports = { planNumbers };

@@ -53,8 +53,14 @@ const farmQuestions = {
   'Interest Rate Derivatives': ['check how a rate position can be closed', 'review any margin and reset terms'],
   'Cross Chain Bridge': ['check settlement and the return route', 'review settlement and return terms'],
 };
-function farmSteps(p) {
+function farmSteps(p, part = 'steps') {
   const n = FarmModel.planNumbers(p), fmt = v => '$' + v.toLocaleString('en-US');
+  const c = p.change_7d, {weeks, fee} = n;
+  const move = Math.abs(c) < 0.05 ? 'less than 0.1' : Math.abs(c).toFixed(1);
+  const decision = n.phase === 'observe' ? 'Log a second weekly TVL.' :
+    weeks ? `TVL fell ${move}%. Wait for ${weeks === 1 ? 'a flat or rising week' : 'two flat or rising weeks in a row'}.` :
+    `${c ? `TVL rose ${move}%. ` : ''}Test the exit only if total costs are $${fee} or less.`;
+  if (part === 'decision') return decision;
   const capital = fmt(n.low) + (n.high === n.low ? '' : '–' + fmt(n.high));
   const [question, review] = farmQuestions[p.category] || ['check whether the official route has a reversible test', 'review the terms and exit route'];
   const chain = p.chains.length ? p.chains[0] + ' is listed. ' : '';
@@ -63,7 +69,7 @@ function farmSteps(p) {
   const check = n.phase === 'test' ? `check the official route, accepted asset and a way back` : `check the official route, accepted asset and withdrawal terms`;
   const spend = n.phase === 'observe' ? `If the next weekly change is -10% or worse, wait for two consecutive flat or rising weeks. After a smaller fall wait for one. Once clear, consider a reversible test within ${capital}.` : n.phase === 'pause' ? 'After two consecutive flat or rising weeks, consider a small reversible test.' : n.phase === 'wait' ? 'After a flat or rising weekly reading, try the smallest reversible position.' : 'Try the smallest round trip. Compare starting and returned balances and count all charges before a second deposit.';
   return [
-    `${change}${n.decision} ${first}`,
+    `${change}${decision} ${first}`,
     `${chain}Spend 10 minutes to ${check}; ${question}. Leave $0 committed if terms are unclear.`,
     `Skip at or below the TVL stop. Also skip for missing quotes, a minimum over ${fmt(n.high)}, or total entry, test, use and exit costs over ${fmt(n.fee)}. ${spend}`,
     `Review for 15 min/week for at least eight weeks. ${n.phase === 'test' && p.category === 'Risk Curators' ? 'Check whether the curator discloses a remaining allocation limit before committing the balance. ' : ''}${review[0].toUpperCase() + review.slice(1)} before adding. Reserve exit costs.`,

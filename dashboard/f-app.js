@@ -38,7 +38,7 @@ function renderBoard() {
   $('board-view').classList.toggle('watchlist-view', state.wlOnly);
   $('model-strip').hidden = state.wlOnly;
   $('actions').hidden = !state.wlOnly;
-  $('actions').innerHTML = list.slice(0, 2).map(r => `<div><b>${esc(r.name)}</b> · ${esc(RadarModel.planNumbers(r).decision)}</div>`).join('');
+  $('actions').innerHTML = list.slice(0, 2).map(r => `<div><b>${esc(r.name)}</b> · ${esc(RadarModel.farmSteps(r, 'decision'))}</div>`).join('');
   $('rank-head').dataset.sort = state.sort === 'priority' ? 'priority' : 'rank';
   $('rank-head').textContent = state.sort === 'priority' ? 'Priority' : '#';
   $('count').textContent = `${list.length} of ${rows.length} protocols`;
@@ -118,11 +118,12 @@ RadarModel.deletionRange = (inputs, tvl, factors) => {
 };
 
 function workedHtml(r) {
-  const peers = nearestPeers(r.tvl_usd, 2).map(p => `${esc(p.name)} ${money(p.tvl)} TVL / ${money(p.mcap)} cap`).join(' · ');
+  const peers = nearestPeers(r.tvl_usd, 2).map(p => `${esc(p.name)} ${money(p.tvl)} / ${money(p.mcap)}`).join(' · ');
   const category = categoryPeers(r.category);
   const del = RadarModel.deletionRange(inputs, r.tvl_usd, RadarModel.momentumFactor(r.change_7d) * RadarModel.maturityFactor(r.months_listed));
-  return `<p>${esc(r.category ?? 'Uncategorised')}: ${category.length} category peer${category.length === 1 ? '' : 's'}${category.length === 1 ? ` · ${esc(category[0].name)} ${money(category[0].tvl)} TVL / ${category[0].ratio.toFixed(2)}× cap/TVL` : ''}; median ratio is ${category.length ? RadarModel.median(category.map(p => p.ratio)).toFixed(2) + 'x' : 'unavailable'}.</p>
-<p>Nearest fitted peers: ${peers} · single-peer deletion ${money(Math.round(del.min))}–${money(Math.round(del.max))}.</p>`;
+  return `<p>${esc(r.category ?? 'Uncategorised')}: ${category.length} category peer${category.length === 1 ? '' : 's'}${category.length === 1 ? ` · ${esc(category[0].name)} ${money(category[0].tvl)} TVL` : ''} · median cap/TVL ${category.length ? RadarModel.median(category.map(p => p.ratio)).toFixed(2) + '×' : 'unavailable'}.</p>
+<p>Nearest fitted peers (TVL / cap): ${peers}</p>
+<p>${r.confidence} (${r.peers} peers within 1.5× TVL) · held-out central half ${money(r.band_low_usd)}–${money(r.band_high_usd)} · without one peer ${money(Math.round(del.min))}–${money(Math.round(del.max))}</p>`;
 }
 
 function showDetail(slug) {
@@ -148,7 +149,6 @@ function showDetail(slug) {
 <p class="work-line">curve ${curveText} × momentum ${momText} × maturity ${matText} = ${money(r.implied_value_usd)}</p>
 <p>Median error vs category baseline · leave-one-out ${info.looFullCurve.toFixed(2)}× vs ${info.looFullInc.toFixed(2)}× · later ${info.tsFullCurve.toFixed(2)}× vs ${info.tsFullInc.toFixed(2)}× · training band ${info.calibCover}/${info.splitTest}</p>
 ${workedHtml(r)}
-<p>${r.confidence} · ${r.peers} fitted peers within 1.5× TVL · ${r.multiple.toFixed(2)}× curve multiple · held-out band ${money(r.band_low_usd)}–${money(r.band_high_usd)} (central half)</p>
 <h3>Farm plan</h3>
 <ol>${r.farm_steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
 <details><summary>Peer checks and plan sizing</summary><p>The band scales the central half of held-out cap/prediction ratios. Median errors use the full formula. The training band uses ${info.splitTrain} earlier peers and covers ${info.calibCover} of ${info.splitTest} later caps. The deletion range refits the curve without each peer.${nearest ? ` Third nearest: ${esc(nearest.name)} ${money(nearest.tvl)} TVL / ${money(nearest.mcap)} cap.` : ''}${r.watchlist ? ` Watchlist priority #${plan.priority} of ${RadarModel.watchCount} by low band / TVL (${plan.ratio.toFixed(3)}×). Sparse halves the capital ceiling.` : ''}</p></details>
