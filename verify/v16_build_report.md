@@ -1,0 +1,42 @@
+# Token Radar v16 build report
+
+Branch `v16` is based on v15 commit `53f335ac55f0c69ef09bc70100fbfefb3bebe8d7`. The entry implements the exact three-file diff in `verify/plan_v16.md` and replaces only the detail photograph. The directory is a hidden direct child of `main` on detail screens and opens independently from both count controls. The detail adds three fact tiles, keeps the fit, worked product and one peer/validation line, moves the prior evidence into the existing disclosure, and sets the farm list to 18 px / 27 px with 8 px between items. Source lengths are 15,222 (`f-app.js`), 6,805 (`index.html`) and 8,596 (`styles.css`) bytes.
+
+## Release gates
+
+- **Photographed detail: passed.** At 896 × 1,100, scale 1, fonts ready and top scroll, the actual rank-1 click yields the exact identity and metadata and one row of the three specified values. The derivation has three paragraphs / three lines, 247 characters joined with LF. The heading tops are 291.234375 and 418.890625, an interval of **127.65625 CSS px**, below AI's 195.21875 px. The farm list spans **450.984375–814.984375 CSS px**, height **364 px**, with 2 / 2 / 3 / 2 / 1 / 2 lines, 18 px type, 27 px leading and 8 px gaps. The complete numbered items and final claim condition fit. The only following card content is the closed summary, followed by the existing two-line footer; the photograph contains no directory controls, headings or rows. Source JPEG and the native-size packed sheet were visually inspected.
+- **Disclosure and 201-row detail parity: passed.** Opened Steakhouse evidence includes 3.48× / 5.15× and 2.83× / 4.91×, 17/32 and 63 earlier peers, the held-out central-half definition, Api3 2.97× median, Babylon and Polygon TVL/cap pairs, third peer MEXC, $111.1M–$125.0M deletion range, priority #40 of 40 and Sparse halving. A browser DOM comparison of all 201 opened cards against AI checks identity, metadata, fit, worked equation, six steps, validation and worked-evidence paragraphs and the sizing explanation in their new positions. It checks each row's tile values and peer/validation line against the row and `analyse`; the live view remains hidden directly under `main` on every detail.
+- **Directory and board: passed.** Both count entry points open the standalone directory. All 416 rows and six headings match AI, including snapshot membership, order, caps and 128 fitted flags; Binance has unrecorded cap and is outside the fit, and OKX and Lido are fitted. Name and symbol searches, no matches, clearing search, scrolling and Back preserve filtered board state, sort and actions. Browser board matches emitted JSON; cover and filtered text dumps match AI byte for byte. The cover has 11 complete rows; the filtered view has six columns, numeric type at least 18 px, 12 complete rows through #15 Plume Vaults and the exact single-line Steakhouse and Gauntlet actions. Both actions and clicked six-step plans match emitted and expanded inputs. Sorts, reversals, captions, arrows and refiltering pass.
+- **Values, farms and decisions: passed.** `board.json` is byte-identical to AI, including all **1,206 farm strings**. The v6 value projection hash is `39a5526f2bd10634808007bb37db06aaf34bddce45d1ac29db04f810d76ed46a`. Counts are 758 scanned, 201 ranked, 40 watchlist, 416 recorded, 128 fitted and 141 screened; aggregate implied value is $2,633,395,661. All 201 independent equations, precision fallbacks, slugs, tiers and plan facts, held-out and deletion extrema, median cases, 35 v12 category pairs, v12 steps 2–6 and step-1 follow-through pass. Unchanged decision sources and the independent action checks give observe/pause/wait/test counts 2/44/98/57, 137 distinct decisions, 12 small moves, and the specified null, rounding and −10/−9.999 boundary cases. Named examples, fees, routes, minimums, cumulative costs, withdrawal/claim, stop precedence, time and recovered balance checks pass.
+- **Compact text and dependencies: scoped checks passed.** Complete model, 201 P / 128 fitted L inputs, validation and numeric-plan fences match the shipped sources, including plan writer, lookup and tie breaks. The extracted plan executes independently; map replacement, ties, nonmember priority and both deletion controls pass. Partial rest-data prefix, build calls, `renderLive` and eight script includes pass. Compact text differs from AI only in the five prescribed counter lines. The strict unresolved set remains exactly `RI.expandPre`, `RI.expandLive`, `RadarInputs.parseInputs`, `RadarInputs.liveRows`, `self.farmSteps`. Scoped numeric and dependency regression checks pass; strict global closure fails on these five inherited targets.
+- **Rebuild and recut: passed.** Node v24.22.1 and the sealed snapshot built the staged pinned-commit archive twice into fresh output trees, which compare byte for byte and match the final output. Final-output recapture matches all three source JPEGs byte for byte, each below 524,288 bytes. Independent pinned-cutter runs on the two dossiers match the AJ text, cover, sheet and complete packed view. Raw text is 64,250 / 65,536 bytes; decoded compact 29,218 bytes; escaped compact **29,858 / 29,904**; five fenced bodies, 54 declaration lines, 3 / 2 images, 2,320 image tokens and 12,273 estimated entry tokens. The dossier differs from AI only in `text`, `images[1].base64` and `images[1].sha256`. The decoded RGB filtered-half rectangle hashes to `0fadb3823895077efb29f40d409e4f2f8e36ab437ccf81f27484b921b4735fbd` in both AI and AJ. AJ's manifest records `python_text_matches: false`: the approximate Python port differs; the two authoritative pinned cuts agree.
+- **Local kit: passed.** The pinned unmodified kit's offline worktree and committed-tree checks use the existing v8 transcript archive and report **14 passed / 0 failed / 6 skipped**, with five submission-side checks. A temporary Git stdin preload and Chromium local socket shutdown shim address sandbox restrictions. This is a local check, not a server grade.
+
+## Fingerprints
+
+| Artifact | SHA-256 |
+| --- | --- |
+| board.json | `5f66d20c5223a4cd4bc81c5584f5bd38ddb7f6efae21fcb6f2ab981bb142fe75` |
+| 01-board.jpg | `37d1b4b0d9a4257edd213794473facdd02765816474507a35f8c353fe6550d82` |
+| 02-detail.jpg | `00da043b06ea3481819386038538c03484e1e9a1fbea2e70b41eeee62a13ad2b` |
+| 03-filtered.jpg | `c74be7f5fd78c7b09a22d3202754c5bd43c75ce1a0b596d2b4bdae6af2af7c66` |
+| dossier.json | `cf81d25ecadbcbde2dd834babe185e4e66815568a519c162f665ab0f08b8f296` |
+| AJ view.txt | `4d19636d0d3b730cb612a7162ed2a2f018f705ccaf8f0c2083de54a14bd04b7d` |
+| AJ cover.jpg | `c7bd4e81c5ea6449fb0094df25f653047b4a1d2f3cdc29e944c6b4565555b72c` |
+| AJ sheet.jpg | `be0cd8fe50b081dc6ed557053bbca447e42b8ba27dd38aebe4ecd9df8ad7bfd2` |
+| AJ complete packed view | `a2b5435509f42980d0a85a2034038f529f282a379428910b419d60143d2f53a4` |
+| Pinned cutter CLI | `4d0af48fef7164aeb74af7b50c7280eb56f325f73661dc337e142a70781faf18` |
+
+The canonical pack, including manifest, is `verify/fixtures/packs/AJ` in the workspace fixtures. No measurement was run in this build.
+
+## Future Claude measurement record
+
+Use the pinned v16 dossier and AJ text, cover and sheet with the same legacy absolute Claude Opus 5.5 instrument, rubric, transport settings and three repetition slots as AI. Record each score, full reason and every invalid attempt. Report valid count, raw valid scores and their mean together; do not count invalid attempts as zero. For each reason distinguish explicit doubt, positive recognition and silence. Populate the following before interpreting the mean:
+
+| Rep | Valid / invalid attempts | Score | Reason | Crowded page | Dense farm wording | Generic steps / missing generator | Specific farm costs / times | Reproduces valuation / credits held-out validation | Separate token list / 416 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending |
+| 2 | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending |
+| 3 | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending |
+
+Valid count: pending. Raw scores: pending. Mean: pending. AI and AF each have 2/3 valid repetitions; their invalid responses are excluded. A score change cannot isolate the effects of hierarchy, spacing and moved evidence; compare reasons for crowding, farm specificity, validation and list recognition as specified in the plan.

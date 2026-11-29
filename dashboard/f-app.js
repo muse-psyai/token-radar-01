@@ -144,26 +144,26 @@ function showDetail(slug) {
 <h2>${esc(r.name)}${r.watchlist ? '<span class="wl">WATCHLIST</span>' : ''}</h2>
 <p class="sub">Rank #${r.rank} of ${rows.length} · ${esc(r.category ?? 'Uncategorised')} · records no token</p>
 <p>TVL $${r.tvl_usd.toLocaleString('en-US')} · 7d ${change} · ${months} tracked</p>
+<div class="facts">
+<div class="fact"><b>${money(r.implied_value_usd)}</b><span>Implied value</span></div>
+<div class="fact"><b>${money(r.band_low_usd)}–${money(r.band_high_usd)}</b><span>Held-out central half</span></div>
+<div class="fact"><b>${esc(r.confidence)}</b><span>Peer density</span></div>
+</div>
 <h3>How the value is derived</h3>
 <p>${info.pts.length}-peer fit · anchor ${money(info.anchor100)} at $100M TVL · slope ${info.fit.slope.toFixed(5)} · 10× TVL gives about ${(10 ** info.fit.slope).toFixed(1)}× fitted cap</p>
 <p class="work-line">curve ${curveText} × momentum ${momText} × maturity ${matText} = ${money(r.implied_value_usd)}</p>
-<p>Median error vs category baseline · leave-one-out ${info.looFullCurve.toFixed(2)}× vs ${info.looFullInc.toFixed(2)}× · later ${info.tsFullCurve.toFixed(2)}× vs ${info.tsFullInc.toFixed(2)}× · training band ${info.calibCover}/${info.splitTest}</p>
-${workedHtml(r)}
+<p>${r.peers} peers within 1.5× TVL · leave-one-out median error ${info.looFullCurve.toFixed(2)}× vs ${info.looFullInc.toFixed(2)}× for the category baseline</p>
 <h3>Farm plan</h3>
 <ol>${r.farm_steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
-<details><summary>Peer checks and plan sizing</summary><p>The band scales the central half of held-out cap/prediction ratios. Median errors use the full formula. The training band uses ${info.splitTrain} earlier peers and covers ${info.calibCover} of ${info.splitTest} later caps. The deletion range refits the curve without each peer.${nearest ? ` Third nearest: ${esc(nearest.name)} ${money(nearest.tvl)} TVL / ${money(nearest.mcap)} cap.` : ''}${r.watchlist ? ` Watchlist priority #${plan.priority} of ${RadarModel.watchCount} by low band / TVL (${plan.ratio.toFixed(3)}×). Sparse halves the capital ceiling.` : ''}</p></details>
+<details><summary>Peer checks and plan sizing</summary>
+<p>Median error vs category baseline · leave-one-out ${info.looFullCurve.toFixed(2)}× vs ${info.looFullInc.toFixed(2)}× · later ${info.tsFullCurve.toFixed(2)}× vs ${info.tsFullInc.toFixed(2)}× · training band ${info.calibCover}/${info.splitTest}</p>
+${workedHtml(r)}
+<p>The band scales the central half of held-out cap/prediction ratios. Median errors use the full formula. The training band uses ${info.splitTrain} earlier peers and covers ${info.calibCover} of ${info.splitTest} later caps. The deletion range refits the curve without each peer.${nearest ? ` Third nearest: ${esc(nearest.name)} ${money(nearest.tvl)} TVL / ${money(nearest.mcap)} cap.` : ''}${r.watchlist ? ` Watchlist priority #${plan.priority} of ${RadarModel.watchCount} by low band / TVL (${plan.ratio.toFixed(3)}×). Sparse halves the capital ceiling.` : ''}</p></details>
 </div>`;
-  $('board-view').hidden = true;
-  $('detail-view').hidden = false;
-  $('detail-view').appendChild($('live-view'));
-  $('live-view').hidden = false;
-  $('live-view').classList.add('embedded');
-  renderLive();
-  window.scrollTo(0, 0);
+  show('detail-view');
 }
 
  function show(view) {
-  if (view === 'live-view') { document.querySelector('main').appendChild($('live-view')); $('live-view').classList.remove('embedded'); }
   for (const v of ['board-view', 'detail-view', 'live-view']) $(v).hidden = v !== view;
   if (view !== 'board-view') window.scrollTo(0, 0);
 }
@@ -208,7 +208,6 @@ ${workedHtml(r)}
   }
   $('back').addEventListener('click', () => show('board-view'));
   $('live-back').addEventListener('click', () => show('board-view'));
-  $('live-full').addEventListener('click', () => show('live-view'));
   $('wl-label').addEventListener('click', e => { if (e.target.matches('[data-flip]')) { state.dir *= -1; renderBoard(); } else if (e.target.matches('[data-el=directory-link]')) show('live-view'); });
   renderBoard();
   renderLive();
