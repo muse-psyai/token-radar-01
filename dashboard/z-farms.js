@@ -61,20 +61,48 @@ function farmSteps(p, part = 'steps') {
     weeks ? `TVL fell ${move}%. Wait for ${weeks === 1 ? 'a flat or rising week' : 'two flat or rising weeks in a row'}.` :
     `${c ? `TVL rose ${move}%. ` : ''}Test the exit only if total costs are $${fee} or less.`;
   if (part === 'decision') return decision;
-  const capital = fmt(n.low) + (n.high === n.low ? '' : '–' + fmt(n.high));
+  const compact = (v, lossless = false) => {
+    const [unit, suffix, digits] = v >= 1e9 ? [1e9, 'B', 2] :
+      v >= 1e6 ? [1e6, 'M', 1] : [1e3, 'K', 1];
+    if (v < 1e3 || (lossless && v % (unit / 10 ** digits) !== 0)) return fmt(v);
+    return '$' + (v / unit).toFixed(digits) + suffix;
+  };
+  const capital = compact(n.low, true) + (n.high === n.low ? '' : '–' + compact(n.high, true));
   const [question, review] = farmQuestions[p.category] || ['check whether the official route has a reversible test', 'review the terms and exit route'];
-  const chain = p.chains.length ? p.chains[0] + ' is listed. ' : '';
-  const change = p.change_7d === null ? 'The 7d change is missing. ' : p.change_7d === 0 ? 'TVL was flat. ' : '';
-  const first = n.phase === 'observe' ? `Date the ${fmt(p.tvl_usd)} TVL observation and open a log at $0. Establish direction at the next weekly reading.` : n.phase === 'pause' ? `Keep ${capital} uncommitted until two consecutive flat or rising weekly changes.` : n.phase === 'wait' ? `Compare next week's TVL with ${fmt(p.tvl_usd)}. Keep ${capital} unspent while TVL falls.` : `Reconcile the test before using more of the ${capital} working budget.`;
-  const check = n.phase === 'test' ? `check the official route, accepted asset and a way back` : `check the official route, accepted asset and withdrawal terms`;
+  const listing = `the ${p.name} listing`;
+  const place = p.chains.length === 1 ? `${p.chains[0]} in ${listing}` :
+    p.chains.length ? `${listing} (${p.chains.slice(0, 3).join(', ')})` : listing;
+  const allocation = p.category === 'Risk Curators' || p.category === 'Onchain Capital Allocator';
+  const focus = allocation ? `${question}. For the route, start with ${place}` : `start with ${place} and ${question}`;
+  let first;
+  switch (n.phase) {
+    case 'observe':
+      first = `The 7d change is missing. ${decision} Open a dated log at $0 with the snapshot TVL (about ${compact(p.tvl_usd)}). While waiting for the next weekly reading to establish direction, ${focus}.`;
+      break;
+    case 'pause':
+      first = `${decision} Keep ${capital} uncommitted. During the pause, ${focus}.`;
+      break;
+    case 'wait':
+      first = `Start with ${place}. While ${capital} stays unspent, ${question}. ${decision} Compare next week's reading with the exact snapshot TVL (about ${compact(p.tvl_usd)}).`;
+      break;
+    case 'test':
+      first = `${c === 0 ? 'TVL was flat. ' : ''}${decision} Before the smallest round trip, ${focus}. Reconcile the test before using more of the ${capital} working budget.`;
+      break;
+  }
+  const back = n.phase === 'test' ? 'a way back' : 'the withdrawal terms';
+  const route = `Confirm the official route, the accepted asset and ${back}.`;
+  const checks = allocation ? `Give the allocation question and the route 10 minutes in total. ${route}` :
+    `${route} Allow 10 minutes for this and the question above together.`;
   const spend = n.phase === 'observe' ? `If the next weekly change is -10% or worse, wait for two consecutive flat or rising weeks. After a smaller fall wait for one. Once clear, consider a reversible test within ${capital}.` : n.phase === 'pause' ? 'After two consecutive flat or rising weeks, consider a small reversible test.' : n.phase === 'wait' ? 'After a flat or rising weekly reading, try the smallest reversible position.' : 'Try the smallest round trip. Compare starting and returned balances and count all charges before a second deposit.';
+  const limit = n.phase === 'test' && p.category === 'Risk Curators' ?
+    'Before committing the balance, check whether the curator discloses a remaining allocation limit. ' : '';
   return [
-    `${change}${decision} ${first}`,
-    `${chain}Spend 10 minutes to ${check}; ${question}. Leave $0 committed if terms are unclear.`,
-    `Skip at or below the TVL stop. Also skip for missing quotes, a minimum over ${fmt(n.high)}, or total entry, test, use and exit costs over ${fmt(n.fee)}. ${spend}`,
-    `Review for 15 min/week for at least eight weeks. ${n.phase === 'test' && p.category === 'Risk Curators' ? 'Check whether the curator discloses a remaining allocation limit before committing the balance. ' : ''}${review[0].toUpperCase() + review.slice(1)} before adding. Reserve exit costs.`,
-    `Date the TVL, balance, receipts and fee log (5 min/week)${n.phase === 'test' ? ', with the amount recovered if tested' : ''}. The snapshot gives no reward terms.`,
-    `Stop adding at TVL of ${fmt(n.stop)} or less. Withdraw on wind-down or official rule-out. Use the official claim page only if a claim is announced.`,
+    first,
+    `${checks} If terms are unclear, leave $0 committed.`,
+    `Skip funding at or below the TVL stop. Also skip if a quote is missing, the minimum exceeds ${fmt(n.high)}, or entry, test, use and exit together cost more than ${fmt(n.fee)}. ${spend}`,
+    `Set aside 15 min/week for at least eight weeks of review. Before adding, ${review}. ${limit}Reserve exit costs.`,
+    `Keep a dated record of TVL, balance, receipts and fees (5 min/week). ${n.phase === 'test' ? 'If you tested the exit, record the amount recovered. ' : ''}The snapshot gives no reward terms.`,
+    `Halve the snapshot TVL and round down to the dollar (about ${compact(n.stop)}). Stop adding at or below that level. Withdraw if the product winds down or a token is officially ruled out. Use the official claim page only if a claim is announced.`,
   ];
 }
 if (typeof window !== 'undefined') { window.RadarModel.farmSteps = farmSteps; window.RadarModel.preparePlans = preparePlans; }
