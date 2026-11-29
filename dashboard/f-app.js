@@ -3,8 +3,8 @@
 RadarModel.addFarmPlans = addFarmPlans;
 
 const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT),
-  info = RadarModel.analyse(inputs),
-  rows = RadarModel.buildBoard(inputs),
+  info = RadarModel.analyse(inputs);
+const rows = RadarModel.buildBoard(inputs),
   priorities = new Map(watchlistOrder(rows).map((r, i) => [r.slug, i + 1])),
   live = RadarInputs.liveRows(inputs),
   $ = (n) => document.querySelector(`[data-el="${n}"]`);
