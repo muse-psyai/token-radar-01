@@ -14,7 +14,7 @@
 // The run is deterministic: the same snapshot bytes give the same output bytes.
 
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -178,7 +178,9 @@ function copyFiles(from: string, to: string): string[] {
     if (name.startsWith('.')) continue;
     const path = join(from, name);
     if (!statSync(path).isFile()) continue;
-    copyFileSync(path, join(to, name));
+    const destination = join(to, name);
+    copyFileSync(path, destination);
+    chmodSync(destination, 0o644); // Copies inherit source modes, including the grader's read-only mode.
     copied.push(name);
   }
   return copied;
