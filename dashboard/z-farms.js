@@ -1,14 +1,19 @@
 const FarmModel = typeof window !== 'undefined' ? window.RadarModel : require('./a-model.js');
 // The preliminary board supplies priority and density without changing the value model.
+// Page and main.ts share this model. y-parse.js reads b-inputs.js and e-inputs-rest.js.
+//   peers    = token-recorded protocols with a usable cap (128 on this snapshot)
+//   curve    = Theil-Sen fit of log(market cap) on log(TVL) over the peers
+//   momentum = 1 + clamp(change_7d, -30, +30) / 200 (0.85-1.15; none: 1)
+//   maturity = 1 + min(months tracked, 36) / 144    (1.00-1.25; none: 1)
+//   implied  = round(curve(TVL) x momentum x maturity), at least $1
+// Rows also carry a held-out range (c-validate.js) and a peer-density grade.
 function preparePlans(inputs) {
   const model = FarmModel;
   const real = model.farmSteps;
   model.farmSteps = () => [];
   const rows = model.buildBoard(inputs);
   model.farmSteps = real;
-  const order = rows.filter(r => r.watchlist).sort((a,b) => b.band_low_usd / b.tvl_usd - a.band_low_usd / a.tvl_usd || a.rank - b.rank || (a.slug < b.slug ? -1 : 1));
-  model.watchCount = order.length;
-  model.planRows = new Map(rows.map(r => [r.slug, { confidence: r.confidence, priority: order.indexOf(r) + 1, ratio: r.band_low_usd / r.tvl_usd }]));
+  model.indexPlanRows(rows);
 }
 // Questions to verify, not claims that a product has these features.
 const farmQuestions = {

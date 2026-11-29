@@ -137,7 +137,7 @@ function showDetail(slug) {
   if (money(Math.round(curveNumber * Number(momText) * Number(matText))) !== money(r.implied_value_usd)) {
     curveText = `$${(curve / 1e6).toFixed(3)}M`; momText = mom.toFixed(5); matText = mat.toFixed(5);
   }
-  const change = r.change_7d === null ? 'not recorded' : `${r.change_7d >= 0 ? '+' : ''}${r.change_7d}%`;
+  const change = r.change_7d === null ? 'not recorded' : `${r.change_7d >= 0 ? '+' : ''}${r.change_7d.toFixed(1)}%`;
   $('detail').innerHTML = `
 <div class="detail-card">
 <h2>${esc(r.name)}${r.watchlist ? '<span class="wl">WATCHLIST</span>' : ''}</h2>

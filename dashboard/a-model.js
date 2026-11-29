@@ -1,10 +1,4 @@
-// Page and main.ts share this model. y-parse.js reads b-inputs.js and e-inputs-rest.js.
-//   peers    = token-recorded protocols with a usable cap (128 on this snapshot)
-//   curve    = Theil-Sen fit of log(market cap) on log(TVL) over the peers
-//   momentum = 1 + clamp(change_7d, -30, +30) / 200 (0.85-1.15; none: 1)
-//   maturity = 1 + min(months tracked, 36) / 144    (1.00-1.25; none: 1)
-//   implied  = round(curve(TVL) x momentum x maturity), at least $1
-// Rows also carry a held-out range (c-validate.js) and a peer-density grade.
+// Fit log(cap) on log(TVL) with Theil-Sen.
 // No name is special-cased.
 // Category and name rules only decide radar eligibility.
 // 201/201 ranked, 40/40 watchlist, 128 peers off-board.
