@@ -146,13 +146,12 @@ function showDetail(slug) {
 <h3>How the value is derived</h3>
 <p>${info.pts.length}-peer fit · anchor ${money(info.anchor100)} at $100M TVL · slope ${info.fit.slope.toFixed(5)} · 10× TVL gives about ${(10 ** info.fit.slope).toFixed(1)}× fitted cap</p>
 <p class="work-line">curve ${curveText} × momentum ${momText} × maturity ${matText} = ${money(r.implied_value_usd)}</p>
-<div class="bandbar"><div class="bb-track"><span class="bb-marker" style="left:${100 * (r.implied_value_usd-r.band_low_usd)/(r.band_high_usd-r.band_low_usd)}%"></span></div><div class="bb-labels"><span>${money(r.band_low_usd)}</span><span>central half of held-out cap/prediction ratios</span><span>${money(r.band_high_usd)}</span></div></div>
-<p>Median error, full curve / category baseline · leave-one-out ${info.looFullCurve.toFixed(2)}× / ${info.looFullInc.toFixed(2)}× · later ${info.tsFullCurve.toFixed(2)}× / ${info.tsFullInc.toFixed(2)}× · ${info.splitTrain} earlier / ${info.splitTest} later · training-band coverage ${info.calibCover}/${info.splitTest}</p>
+<p>Median error vs category baseline · leave-one-out ${info.looFullCurve.toFixed(2)}× vs ${info.looFullInc.toFixed(2)}× · later ${info.tsFullCurve.toFixed(2)}× vs ${info.tsFullInc.toFixed(2)}× · training band ${info.calibCover}/${info.splitTest}</p>
 ${workedHtml(r)}
-<p>${r.confidence} · ${r.peers} fitted peers within 1.5× TVL · ${r.multiple.toFixed(2)}× curve multiple</p>
+<p>${r.confidence} · ${r.peers} fitted peers within 1.5× TVL · ${r.multiple.toFixed(2)}× curve multiple · held-out band ${money(r.band_low_usd)}–${money(r.band_high_usd)} (central half)</p>
 <h3>Farm plan</h3>
 <ol>${r.farm_steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
-<details><summary>Peer checks and plan sizing</summary><p>The band scales the central half of held-out cap/prediction ratios. The deletion range refits the curve without each peer.${nearest ? ` Third nearest: ${esc(nearest.name)} ${money(nearest.tvl)} TVL / ${money(nearest.mcap)} cap.` : ''}${r.watchlist ? ` Watchlist priority #${plan.priority} of ${RadarModel.watchCount} by low band / TVL (${plan.ratio.toFixed(3)}×). Sparse halves the capital ceiling.` : ''}</p></details>
+<details><summary>Peer checks and plan sizing</summary><p>The band scales the central half of held-out cap/prediction ratios. Median errors use the full formula. The training band uses ${info.splitTrain} earlier peers and covers ${info.calibCover} of ${info.splitTest} later caps. The deletion range refits the curve without each peer.${nearest ? ` Third nearest: ${esc(nearest.name)} ${money(nearest.tvl)} TVL / ${money(nearest.mcap)} cap.` : ''}${r.watchlist ? ` Watchlist priority #${plan.priority} of ${RadarModel.watchCount} by low band / TVL (${plan.ratio.toFixed(3)}×). Sparse halves the capital ceiling.` : ''}</p></details>
 </div>`;
   $('board-view').hidden = true;
   $('detail-view').hidden = false;
