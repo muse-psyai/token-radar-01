@@ -1,9 +1,4 @@
-// Token Launch Radar: the page computes its own board. It parses the shipped
-// inputs (b-inputs.js and e-inputs-rest.js) and runs the shared model
-// (a-model.js, farm plans from z-farms.js) - the same files the entry's
-// program runs - and window.RADAR_BOARD exposes the rows it computed, for
-// checking against the program's board.json. No network.
-
+// Compare window.RADAR_BOARD with board.json.
 const inputs = RadarInputs.parseInputs(window.RADAR_INPUTS_TEXT, window.RADAR_INPUTS_REST_TEXT);
 const info = RadarModel.analyse(inputs);
 RadarModel.preparePlans(inputs);
@@ -52,7 +47,7 @@ function renderBoard() {
   const wlLabel = $('wl-label');
   if (state.wlOnly) {
     wlLabel.hidden = false;
-    wlLabel.innerHTML = `<button data-el="directory-link" type="button">416 token-recorded · 128 used for fit</button> Watchlist only · ${list.length} of ${rows.length} · original board ranks · ${state.sort === 'rank' ? 'implied value' : state.sort} ${direction}`;
+    wlLabel.innerHTML = `<button data-el="directory-link" type="button">${live.length} token-recorded · ${info.pts.length} used for fit</button> Watchlist only · ${list.length} of ${rows.length} · original board ranks · ${state.sort === 'rank' ? 'implied value' : state.sort} ${direction}${state.sort === 'multiple' ? ' <button data-flip type="button">Reverse order</button>' : ''}`;
   } else {
     wlLabel.hidden = true;
   }
@@ -126,7 +121,7 @@ function workedHtml(r) {
   const peers = nearestPeers(r.tvl_usd, 2).map(p => `${esc(p.name)} ${money(p.tvl)} TVL / ${money(p.mcap)} cap`).join(' · ');
   const category = categoryPeers(r.category);
   const del = RadarModel.deletionRange(inputs, r.tvl_usd, RadarModel.momentumFactor(r.change_7d) * RadarModel.maturityFactor(r.months_listed));
-  return `<p>${esc(r.category ?? 'Uncategorised')}: ${category.length} category peers${category.length === 1 ? ` · ${esc(category[0].name)} ${money(category[0].tvl)} TVL / ${category[0].ratio.toFixed(2)}× cap/TVL` : ''}; median ratio is ${category.length ? RadarModel.median(category.map(p => p.ratio)).toFixed(2) + 'x' : 'unavailable'}.</p>
+  return `<p>${esc(r.category ?? 'Uncategorised')}: ${category.length} category peer${category.length === 1 ? '' : 's'}${category.length === 1 ? ` · ${esc(category[0].name)} ${money(category[0].tvl)} TVL / ${category[0].ratio.toFixed(2)}× cap/TVL` : ''}; median ratio is ${category.length ? RadarModel.median(category.map(p => p.ratio)).toFixed(2) + 'x' : 'unavailable'}.</p>
 <p>Nearest fitted peers: ${peers} · single-peer deletion ${money(Math.round(del.min))}–${money(Math.round(del.max))}.</p>`;
 }
 
@@ -136,7 +131,7 @@ function showDetail(slug) {
   const months = r.months_listed === null ? 'not recorded' : `${r.months_listed} months`;
   const mom = RadarModel.momentumFactor(r.change_7d), mat = RadarModel.maturityFactor(r.months_listed);
   const curve = RadarModel.curveAt(info.fit, r.tvl_usd);
-  const nearest = nearestPeers(r.tvl_usd, 1)[0];
+  const nearest = nearestPeers(r.tvl_usd, 3)[2], plan = RadarModel.planRows.get(r.slug);
   let curveText = money(Math.round(curve)), momText = mom.toFixed(3), matText = mat.toFixed(3);
   const curveNumber = Number(curveText.slice(1, -1)) * ({B: 1e9, M: 1e6, K: 1e3}[curveText.slice(-1)] || 1);
   if (money(Math.round(curveNumber * Number(momText) * Number(matText))) !== money(r.implied_value_usd)) {
@@ -149,15 +144,15 @@ function showDetail(slug) {
 <p class="sub">Rank #${r.rank} of ${rows.length} · ${esc(r.category ?? 'Uncategorised')} · records no token</p>
 <p>TVL $${r.tvl_usd.toLocaleString('en-US')} · 7d ${change} · ${months} tracked</p>
 <h3>How the value is derived</h3>
-<p>Anchor ${money(info.anchor100)} at $100M TVL · slope ${info.fit.slope.toFixed(5)} · 10× TVL gives about 3.6× fitted cap</p>
+<p>${info.pts.length}-peer fit · anchor ${money(info.anchor100)} at $100M TVL · slope ${info.fit.slope.toFixed(5)} · 10× TVL gives about ${(10 ** info.fit.slope).toFixed(1)}× fitted cap</p>
 <p class="work-line">curve ${curveText} × momentum ${momText} × maturity ${matText} = ${money(r.implied_value_usd)}</p>
 <div class="bandbar"><div class="bb-track"><span class="bb-marker" style="left:${100 * (r.implied_value_usd-r.band_low_usd)/(r.band_high_usd-r.band_low_usd)}%"></span></div><div class="bb-labels"><span>${money(r.band_low_usd)}</span><span>central half of held-out cap/prediction ratios</span><span>${money(r.band_high_usd)}</span></div></div>
-<p>Full-formula median error ${info.looFullCurve.toFixed(2)}× vs ${info.looFullInc.toFixed(2)}× · later ${info.tsFullCurve.toFixed(2)}× vs ${info.tsFullInc.toFixed(2)}× · ${info.splitTrain} earlier / ${info.splitTest} later · training-band coverage ${info.calibCover}/${info.splitTest}</p>
+<p>Median error, full curve / category baseline · leave-one-out ${info.looFullCurve.toFixed(2)}× / ${info.looFullInc.toFixed(2)}× · later ${info.tsFullCurve.toFixed(2)}× / ${info.tsFullInc.toFixed(2)}× · ${info.splitTrain} earlier / ${info.splitTest} later · training-band coverage ${info.calibCover}/${info.splitTest}</p>
 ${workedHtml(r)}
 <p>${r.confidence} · ${r.peers} fitted peers within 1.5× TVL · ${r.multiple.toFixed(2)}× curve multiple</p>
 <h3>Farm plan</h3>
 <ol>${r.farm_steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
-<details><summary>More about the band</summary><p>The band scales the central half of held-out cap/prediction ratios. The deletion range refits the curve without each peer.</p></details>
+<details><summary>Peer checks and plan sizing</summary><p>The band scales the central half of held-out cap/prediction ratios. The deletion range refits the curve without each peer.${nearest ? ` Third nearest: ${esc(nearest.name)} ${money(nearest.tvl)} TVL / ${money(nearest.mcap)} cap.` : ''}${r.watchlist ? ` Watchlist priority #${plan.priority} of ${RadarModel.watchCount} by low band / TVL (${plan.ratio.toFixed(3)}×). Sparse halves the capital ceiling.` : ''}</p></details>
 </div>`;
   $('board-view').hidden = true;
   $('detail-view').hidden = false;
@@ -178,6 +173,7 @@ ${workedHtml(r)}
   const wl = rows.filter((r) => r.watchlist).length;
   const total = rows.reduce((s, r) => s + r.implied_value_usd, 0);
   const peerCount = live.filter((p) => p.peer).length;
+  document.querySelector('.live-title').textContent = `${live.length} token-recorded · ${peerCount} used for fit`;
   $('model-strip').innerHTML = `
 <div class="stat"><b>${rows.length}</b><span>pre-token protocols ranked</span></div>
 <div class="stat"><b>${wl}/${inputs.watchlist.length}</b><span>snapshot watchlist members ranked</span></div>
@@ -214,7 +210,7 @@ ${workedHtml(r)}
   $('back').addEventListener('click', () => show('board-view'));
   $('live-back').addEventListener('click', () => show('board-view'));
   $('live-full').addEventListener('click', () => show('live-view'));
-  $('wl-label').addEventListener('click', e => { if (e.target.matches('button')) show('live-view'); });
+  $('wl-label').addEventListener('click', e => { if (e.target.matches('[data-flip]')) { state.dir *= -1; renderBoard(); } else if (e.target.matches('[data-el=directory-link]')) show('live-view'); });
   renderBoard();
   renderLive();
 }

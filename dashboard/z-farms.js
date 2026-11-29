@@ -12,7 +12,7 @@ function preparePlans(inputs) {
 }
 // Questions to verify, not claims that a product has these features.
 const farmQuestions = {
-  'Risk Curators': ['identify the largest disclosed allocation', 'compare disclosed exposures'],
+  'Risk Curators': ['check which allocation is largest, if disclosed', 'compare disclosed exposures'],
   'Onchain Capital Allocator': ['check disclosed allocations and withdrawal terms', 'compare disclosed exposures'],
   Lending: ['check how repayment releases collateral', 'review repayment and collateral terms'],
   RWA: ['check onboarding and redemption terms', 'review any disclosed assets and redemption terms'],
@@ -28,6 +28,24 @@ const farmQuestions = {
   'Staking Pool': ['check unbonding and validator terms', 'review disclosed validator exposure'],
   'Governance Incentives': ['check access and governance terms', 'review any proposals and eligibility'],
   Derivatives: ['check margin and closing terms', 'review margin and closing terms'],
+  'Basis Trading': ['check how both legs could be closed', 'compare any funding costs with the basis'],
+  'Yield': ['find the disclosed source of yield', 'check whether returns cover exit costs'],
+  'Yield Aggregator': ['identify any underlying strategies', 'compare their exposures and exit terms'],
+  'Liquidity Manager': ['check who can change the liquidity range', 'compare fees with losses from price moves'],
+  'Prediction Market': ['check how the outcome is resolved', 'review settlement dates and disputes'],
+  'Farm': ['check what can be deposited and withdrawn', 'review any lock period and exit costs'],
+  'Anchor BTC': ['check any backing and redemption route', 'review backing disclosures and exit terms'],
+  'Leveraged Farming': ['check any leverage and liquidation threshold', 'review the buffer before increasing exposure'],
+  'Dual-Token Stablecoin': ['check which side can be redeemed', 'compare any redemption price with the peg'],
+  'Decentralized BTC': ['check who can authorize redemption', 'review settlement and any signer changes'],
+  'CDP Manager': ['check who can adjust a debt position', 'review any collateral buffer and manager changes'],
+  'OTC Marketplace': ['check how a quote is settled', 'compare quoted and settled proceeds'],
+  'Crypto Card Issuer': ['check eligibility and any conversion fee', 'reconcile posted charges with quoted fees'],
+  'Options Vault': ['check any expiry and settlement terms', 'review exposure at the next expiry'],
+  'Uncollateralized Lending': ['check recourse if a borrower misses payment', 'review disclosed repayments and arrears'],
+  'Privacy': ['check how to recover a withdrawal', 'verify receipt and recovery records'],
+  'Indexes': ['check the disclosed weights and rebalance rule', 'compare weights after a rebalance'],
+  'Interest Rate Derivatives': ['check how a rate position can be closed', 'review any margin and reset terms'],
   'Cross Chain Bridge': ['check settlement and the return route', 'review settlement and return terms'],
 };
 function farmSteps(p) {
@@ -35,16 +53,16 @@ function farmSteps(p) {
   const capital = fmt(n.low) + (n.high === n.low ? '' : '–' + fmt(n.high));
   const [question, review] = farmQuestions[p.category] || ['check whether the official route has a reversible test', 'review the terms and exit route'];
   const chain = p.chains.length ? p.chains[0] + ' is listed. ' : '';
-  const change = p.change_7d === null ? 'The 7d change is missing.' : `TVL ${p.change_7d < 0 ? 'fell' : 'rose'} ${Math.abs(p.change_7d)}%.`;
+  const change = p.change_7d === null ? 'The 7d change is missing.' : p.change_7d === 0 ? 'TVL was flat.' : `TVL ${p.change_7d < 0 ? 'fell' : 'rose'} ${Math.abs(p.change_7d)}%.`;
   const first = n.phase === 'observe' ? `Date the ${fmt(p.tvl_usd)} TVL observation and open a log at $0. Establish direction at the next weekly reading.` : n.phase === 'pause' ? `Keep ${capital} uncommitted until two consecutive flat or rising weekly changes.` : n.phase === 'wait' ? `Compare next week's TVL with ${fmt(p.tvl_usd)}. Keep ${capital} unspent while TVL falls.` : `Reconcile the test before using more of the ${capital} working budget.`;
   const check = n.phase === 'test' ? `check the official route, accepted asset and a way back` : `check the official route, accepted asset and withdrawal terms`;
-  const spend = n.phase === 'test' ? `If the quote fits the ${fmt(n.fee)} cumulative entry-through-exit cost limit, try the smallest round trip. Compare the returned balance with the starting balance and account for both fees before a second deposit` : n.phase === 'pause' ? `After two flat or rising checks, consider a small reversible test` : n.phase === 'observe' ? `After the next reading and corresponding checks, consider a small reversible test within ${capital}` : `Once TVL clears the check, ${question}. Try the smallest reversible position`;
+  const spend = n.phase === 'observe' ? `If the next weekly change is -10% or worse, wait for two consecutive flat or rising weeks. After a smaller fall wait for one. Once clear, consider a reversible test within ${capital}.` : n.phase === 'pause' ? 'After two consecutive flat or rising weeks, consider a small reversible test.' : n.phase === 'wait' ? 'After a flat or rising weekly reading, try the smallest reversible position.' : 'Try the smallest round trip. Compare starting and returned balances and count all charges before a second deposit.';
   return [
     `${change} ${n.decision} ${first}`,
     `${chain}Spend 10 minutes to ${check}; ${question}. Leave $0 committed if terms are unclear.`,
-    `${spend}${n.phase === 'test' ? '' : ` only if terms and the ${fmt(n.fee)} cumulative entry, test, use and exit cost limit can be verified`}. ${n.phase === 'test' ? 'Reserve enough of the allowance to exit.' : ''}`,
-    `Allow 15 minutes per weekly review for at least eight weeks. ${n.phase === 'wait' ? 'Defer the first test again if TVL is still falling. ' : ''}${n.phase === 'test' && p.category === 'Risk Curators' ? 'Check whether the curator discloses a remaining allocation limit before committing the balance.' : `Check and ${review} before adding.`} Reserve enough of the cost allowance to exit.`,
-    `Log dated TVL, balance, receipts and fees in five minutes each week${n.phase === 'test' ? ', including the amount recovered on the test' : ''}. The snapshot supplies no reward terms.`,
+    `Skip at or below the TVL stop. Also skip for missing quotes, a minimum over ${fmt(n.high)}, or total entry, test, use and exit costs over ${fmt(n.fee)}. ${spend}`,
+    `Review for 15 min/week for at least eight weeks. ${n.phase === 'test' && p.category === 'Risk Curators' ? 'Check whether the curator discloses a remaining allocation limit before committing the balance. ' : ''}${review[0].toUpperCase() + review.slice(1)} before adding. Reserve exit costs.`,
+    `Date the TVL, balance, receipts and fee log (5 min/week)${n.phase === 'test' ? ', with the amount recovered if tested' : ''}. The snapshot gives no reward terms.`,
     `Stop adding at TVL of ${fmt(n.stop)} or less. Withdraw on wind-down or official rule-out. Use the official claim page only if a claim is announced.`,
   ];
 }

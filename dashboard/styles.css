@@ -119,3 +119,4 @@ body:has([data-el="detail-view"]:not([hidden])) main > .method { display: none; 
 .detail-card ol li { margin-bottom:0; }
 
 [data-el="live-table"] td:last-child { white-space:nowrap; }
+.watchlist-view td.num { font-size:18px; }
